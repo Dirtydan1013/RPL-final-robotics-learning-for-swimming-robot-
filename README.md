@@ -17,7 +17,7 @@ Python 3.10 or newer. With [uv](https://docs.astral.sh/uv/):
 uv venv --python 3.12
 uv pip install -e ".[dev]"           # simulator, rendering, tests
 uv pip install -e ".[dev,learn]"     # adds PyTorch and Stable-Baselines3
-.venv/bin/python -m pytest           # 27 checks, under a minute
+.venv/bin/python -m pytest           # 29 checks, under a minute
 ```
 
 Plain `python -m venv .venv` followed by `pip install -e ".[dev]"` works as well. PyTorch is
@@ -37,14 +37,19 @@ cluster, and the CUDA 12.8 build does not run on its older GPUs (see the note in
 | `fsi_sim/benchmark.py` | Training and test flow suites (L1, L2, L3) and the shared evaluation routine |
 | `fsi_sim/data.py` | Reward-free trajectories for pretraining, and the layout of the dataset files |
 | `fsi_sim/models.py` | Stage I: force-prediction models (black box and structured variants) and baselines |
+| `fsi_sim/policy.py` | Stage II: what a learned policy sees (window of readings, or a frozen pretrained encoder) |
 | `fsi_sim/render.py` | Figures and GIFs |
 | `scripts/demo.py` | Roll out a controller and save a GIF |
 | `scripts/calibrate.py` | Compare C0 and C4 over thrust limits and vortex strengths |
 | `scripts/make_dataset.py` | Write the pretraining set and the held-out sets to `data/` |
 | `scripts/train_predictor.py` | Train one prediction model and score it on every test level |
 | `scripts/summarise_prediction.py`, `scripts/plot_prediction.py` | Table and figure of prediction error against look-ahead time |
+| `scripts/train_policy.py` | Train one station-keeping policy with PPO |
+| `scripts/evaluate_policies.py` | Score every trained policy and C0 on the same episodes of every test level |
+| `scripts/summarise_policies.py`, `scripts/plot_policies.py` | Table and figures of the controller comparison |
 | `runs/calibration/` | Results of the difficulty calibration |
 | `runs/predictor/` | Scores of every trained prediction model (the weights are not in git) |
+| `runs/policy/` | Training curves and scores of every policy (the weights are not in git) |
 | `tests/` | Physics checks and environment checks |
 
 ## Try it
@@ -64,6 +69,16 @@ Training a prediction model takes about 5 minutes on a GPU (about an hour on 8 C
 .venv/bin/python scripts/train_predictor.py --baselines
 .venv/bin/python scripts/summarise_prediction.py
 .venv/bin/python scripts/plot_prediction.py      # results/prediction.png
+```
+
+Training a policy takes about an hour on one CPU core (3 million steps); the GPU does not help:
+
+```bash
+.venv/bin/python scripts/train_policy.py --features window --name C1 --seed 0
+.venv/bin/python scripts/train_policy.py --features runs/predictor/blackbox_s0/model.pt --name C2-street --seed 0
+.venv/bin/python scripts/evaluate_policies.py --workers 16     # all policies in runs/policy, and C0
+.venv/bin/python scripts/summarise_policies.py
+.venv/bin/python scripts/plot_policies.py        # results/control.png, results/control_training.png
 ```
 
 On the cluster, submit long runs with `sbatch` so they survive a closed session, for example
@@ -90,5 +105,6 @@ its parts). They are for training targets and evaluation, never for the policy i
 ## Status
 
 See the "Where we are" section of the companion notes. In short: simulator, benchmark suites,
-the two bracketing controllers, the difficulty calibration, the pretraining data and the first
-prediction models exist. No control policy has been trained yet.
+the two bracketing controllers, the difficulty calibration, the pretraining data, the prediction
+models and a first round of PPO policies exist. Policies on a pretrained encoder are swept away
+less often than policies without pretraining on vortex streets, but not on the other flow families.

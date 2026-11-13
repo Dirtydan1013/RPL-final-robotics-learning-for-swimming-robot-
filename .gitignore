@@ -7,6 +7,9 @@ results/*.gif
 runs/*
 !runs/calibration/
 !runs/predictor/
+!runs/policy/
+runs/policy/**/policy.zip
+runs/policy/*.out
 runs/predictor/**/model.pt
 runs/predictor/*.out
 runs/**/slurm-*.out

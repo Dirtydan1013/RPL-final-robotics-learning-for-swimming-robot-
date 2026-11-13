@@ -227,3 +227,36 @@ def test_prediction_baselines_and_windows():
         sm = M.SelfPressure() if kind == "structured" else None
         out, tgt = M.ForcePredictor(kind, hidden=16, self_model=sm)(d, H, burn)
         assert out.shape == tgt.shape == (8, 40 - H + 1 - burn, H, 2)
+
+
+@pytest.mark.parametrize("spec", ["window", "random-encoder"])
+def test_feature_pipelines_match_between_training_and_evaluation(spec):
+    """The Stable-Baselines3 environment and PolicyController must feed a policy the same
+    features for the same observations, also across the end of an episode."""
+    pytest.importorskip("stable_baselines3")
+    from fsi_sim.policy import make_features
+    from fsi_sim.sb3 import SB3VecEnv
+    rng = np.random.default_rng(0)
+    actions = rng.uniform(-1, 1, (12, 3, 3)).astype(np.float32)
+    venv = SB3VecEnv(make_env("train", 3, seed=4, max_steps=5), make_features(spec))
+    feats = [venv.reset()]
+    terminal = None
+    for a in actions:
+        f, _, done, infos = venv.step(a)
+        feats.append(f)
+        if done.all() and terminal is None:
+            terminal = np.stack([i["terminal_observation"] for i in infos])
+    assert feats[0].shape == (3, venv.observation_space.shape[0]) and terminal.shape == feats[0].shape
+    # replay the same raw observations through a fresh pipeline, episode by episode
+    env = make_env("train", 3, seed=4, max_steps=5)
+    pipe = make_features(spec)
+    obs = env.reset()
+    pipe.reset(3, env.n_obs)
+    np.testing.assert_allclose(pipe.step(obs), feats[0], atol=1e-6)
+    for k, a in enumerate(actions):
+        obs, _, term, trunc, info = env.step(a)
+        if (term | trunc).all():
+            if k == 4:
+                np.testing.assert_allclose(pipe.step(info["final_obs"]), terminal, atol=1e-6)
+            pipe.reset(3, env.n_obs)
+        np.testing.assert_allclose(pipe.step(obs), feats[k + 1], atol=1e-6)

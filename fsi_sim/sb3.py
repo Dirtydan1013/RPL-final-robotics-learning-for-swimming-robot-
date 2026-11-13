@@ -20,19 +20,28 @@ from .vec_env import BatchedFSIEnv
 
 
 class SB3VecEnv(VecEnv):
-    def __init__(self, env: BatchedFSIEnv):
+    """``features`` is an optional pipeline from ``fsi_sim/policy.py`` that turns the
+    observations into the policy input (a window of past observations, or the
+    latent state of a frozen predictor)."""
+
+    def __init__(self, env: BatchedFSIEnv, features=None):
         if not env.auto_reset:
             raise ValueError("Stable-Baselines3 expects environments that restart themselves")
-        self.env = env
+        self.env, self.features = env, features
+        n = env.n_obs if features is None else features.size(env.n_obs)
         super().__init__(env.n_envs,
-                         spaces.Box(-np.inf, np.inf, (env.n_obs,), np.float32),
+                         spaces.Box(-np.inf, np.inf, (n,), np.float32),
                          spaces.Box(-1.0, 1.0, (env.n_act,), np.float32))
         self._actions = None
 
     def reset(self):
         seed = self._seeds[0] if getattr(self, "_seeds", None) else None
         self._reset_seeds()
-        return self.env.reset(seed=seed)
+        obs = self.env.reset(seed=seed)
+        if self.features is None:
+            return obs
+        self.features.reset(self.env.n_envs, self.env.n_obs)
+        return self.features.step(obs)
 
     def step_async(self, actions):
         self._actions = actions
@@ -40,11 +49,24 @@ class SB3VecEnv(VecEnv):
     def step_wait(self):
         obs, reward, terminated, truncated, info = self.env.step(self._actions)
         done = terminated | truncated
+        rows = np.flatnonzero(done)
         infos = [{"distance": float(d)} for d in info["distance"]]
-        for i in np.flatnonzero(done):
-            infos[i]["terminal_observation"] = info["final_obs"][i]
+        if self.features is None:
+            out, final = obs, info.get("final_obs")
+        else:
+            # ended episodes: features of their last observation first, then start afresh
+            last = obs.copy()
+            if rows.size:
+                last[rows] = info["final_obs"][rows]
+            out = final = self.features.step(last)
+            if rows.size:
+                out = out.copy()
+                self.features.reset_rows(rows)
+                out[rows] = self.features.step(obs[rows], rows)
+        for i in rows:
+            infos[i]["terminal_observation"] = final[i]
             infos[i]["TimeLimit.truncated"] = bool(truncated[i] and not terminated[i])
-        return obs, reward, done, infos
+        return out, reward, done, infos
 
     def close(self):
         pass

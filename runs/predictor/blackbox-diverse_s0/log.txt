@@ -1,0 +1,17 @@
+blackbox-diverse_s0: device cuda NVIDIA GeForce GTX 1080 Ti, cuDNN off, torch 2.14.1+cu126
+  122,754 trainable parameters, 8192 training episodes
+  epoch   0  train loss 0.5819  L1 on-station force error h=1 0.630 h=12 0.775  (12 s)
+  epoch   5  train loss 0.2689  L1 on-station force error h=1 0.420 h=12 0.741  (63 s)
+  epoch  10  train loss 0.2084  L1 on-station force error h=1 0.381 h=12 0.728  (114 s)
+  epoch  15  train loss 0.1930  L1 on-station force error h=1 0.360 h=12 0.722  (165 s)
+  epoch  20  train loss 0.1823  L1 on-station force error h=1 0.344 h=12 0.718  (218 s)
+  epoch  25  train loss 0.1714  L1 on-station force error h=1 0.327 h=12 0.713  (270 s)
+  epoch  30  train loss 0.1648  L1 on-station force error h=1 0.318 h=12 0.709  (322 s)
+  epoch  35  train loss 0.1599  L1 on-station force error h=1 0.309 h=12 0.705  (374 s)
+  epoch  40  train loss 0.1546  L1 on-station force error h=1 0.302 h=12 0.701  (426 s)
+  epoch  45  train loss 0.1523  L1 on-station force error h=1 0.300 h=12 0.698  (479 s)
+  epoch  50  train loss 0.1501  L1 on-station force error h=1 0.297 h=12 0.697  (531 s)
+  epoch  55  train loss 0.1493  L1 on-station force error h=1 0.296 h=12 0.696  (584 s)
+  epoch  59  train loss 0.1491  L1 on-station force error h=1 0.296 h=12 0.696  (626 s)
+  final on-station force error (h=1 / h=12): train 0.27/0.61  L1 0.30/0.70  L2 0.32/0.89  L3-gas 0.25/0.52  L3-dipoles 0.61/1.00
+  final force error, all windows (h=1 / h=12): train 0.21/0.45  L1 0.20/0.46  L2 0.28/0.92  L3-gas 0.22/0.46  L3-dipoles 0.58/0.93

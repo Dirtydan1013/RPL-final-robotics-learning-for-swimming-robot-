@@ -64,7 +64,7 @@ What goes wrong for C0 is specific. A strong vortex that reaches the robot can s
 
 ## Where we are
 
-Done: the simulator and its rendering, the test flows, the two hand-written controllers C0 and C4, the difficulty calibration, the pretraining data (4,096 training episodes, plus 512 for each test level), and a first round of prediction models. No control policy has been trained yet.
+Done: the simulator and its rendering, the test flows, the two hand-written controllers C0 and C4, the difficulty calibration, the pretraining data (4,096 training episodes, plus 512 for each test level), the prediction models, and a first round of learned control policies.
 
 First prediction results (3 random seeds each; figure in `results/prediction.png`):
 
@@ -72,7 +72,24 @@ First prediction results (3 random seeds each; figure in `results/prediction.png
 - **Prediction gets worse in unseen flows.** For vortex pairs, which the model never saw, it is worse than not sensing the flow at all once it looks further than one vortex-passing time.
 - **Separating the robot's own signal has not helped so far.** We tried four ways of doing it, including giving the model the exact answer. None is clearly better than the plain model in unseen flows. This goes against the hypothesis on slide 1, and we will say so.
 
-Three things to be honest about if asked:
+First control results (figure in `results/control.png`, table from `scripts/summarise_policies.py`). All learned policies were trained with PPO on the training vortex street only, 3 random seeds each, and scored on the same 256 episodes per level as C0. "Swept away" means the robot ended up more than 3 units from its target.
+
+| Share of episodes swept away | L1 | L2 | L3 random vortices | L3 vortex pairs |
+| --- | --- | --- | --- | --- |
+| C0, hand-written reactive | 22% | 41% | 5.9% | 0% |
+| C1, learned, last 8 readings | 7.7% | 15% | 3.6% | 7.0% |
+| C2, encoder never trained | 2.1% | 17% | 1.8% | 0.3% |
+| C2, encoder pretrained on the street | 0.5% | 7.8% | 1.8% | 2.0% |
+| C2, encoder pretrained on street + random vortices | 0.4% | 7.9% | 1.7% | 0.8% |
+| C4, planner that sees the true flow (16 episodes) | 0% | 0% | 0% | 0% |
+
+- **Pretraining helps on vortex streets.** With a pretrained encoder the robot is swept away about four times less often than with the same network left untrained (L1), and about half as often on streets outside the training range (L2). The three seeds agree.
+- **It does not help on the other flow families.** On random vortices and vortex pairs the pretrained and the untrained encoder are equal within the spread between seeds, and on vortex pairs no learned policy beats the hand-written C0.
+- **Pretraining on more varied flows improved prediction but not control.** The encoder trained on streets plus random vortices predicts better on every level, yet its policies score the same as those of the street-only encoder. The policy itself was trained on the street only in both cases.
+- **Every learned policy is still far from C4.** While holding station, the best ones keep the robot within about 0.1 units; the planner manages 0.04.
+- **Open check.** C1 was still improving when training stopped (`results/control_training.png`), so part of its gap may be training time and not a real limit. Longer runs of the two policies without pretraining are in progress.
+
+Things to be honest about if asked:
 
 - The simulator is simplified. It is two-dimensional, ignores viscosity, and the robot is a rigid cylinder, not a swimming body. We chose this so the physics could be checked exactly.
 - The robot in the slide figures is driven by a simple hand-written controller that uses information a real robot would not have. It is there to make the picture move, and is not a result.

@@ -187,6 +187,15 @@ class ForcePredictor(nn.Module):
         return pred.reshape(E, S, horizon, 2), target
 
 
+def load_predictor(path, device="cpu"):
+    """Rebuild a predictor saved by ``scripts/train_predictor.py`` (kinds without a
+    separately fitted self-pressure module)."""
+    ckpt = torch.load(path, map_location=device, weights_only=True)
+    model = ForcePredictor(ckpt["kind"], ckpt["hidden"])
+    model.load_state_dict(ckpt["state"])
+    return model.to(device).eval()
+
+
 def windows(d, horizon, burn=10):
     """Future actions ``(E, S, H, 3)`` and target forces ``(E, S, H, 2)`` for every start
     ``t = burn .. T - horizon``: actions ``t .. t+H-1`` and forces ``t+1 .. t+H``."""
