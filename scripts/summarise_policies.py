@@ -16,7 +16,8 @@ import numpy as np
 
 LEVELS = ["L1", "L2", "L3-gas", "L3-dipoles"]
 ORDER = ["C0", "C1", "C2-random", "C2-street", "C2-diverse",
-         "C1-long", "C2-random-long",                                        # 10M steps instead of 3.3M
+         "C1-recurrent",                                                     # own LSTM, trained from scratch
+         "C1-long", "C2-random-long", "C1-recurrent-long",                   # 10M steps instead of 3.3M
          "C1-mix", "C2-random-mix", "C2-street-mix", "C2-diverse-mix",       # policy trained on train-mix
          "C1-fail", "C2-random-fail", "C2-street-fail", "C2-diverse-fail"]   # leaving the bound is a failure
 LOST_RADIUS = 3.0

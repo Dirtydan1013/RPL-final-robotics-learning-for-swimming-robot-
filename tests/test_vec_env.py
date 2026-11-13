@@ -229,7 +229,7 @@ def test_prediction_baselines_and_windows():
         assert out.shape == tgt.shape == (8, 40 - H + 1 - burn, H, 2)
 
 
-@pytest.mark.parametrize("spec", ["window", "random-encoder"])
+@pytest.mark.parametrize("spec", ["window", "recurrent", "random-encoder"])
 def test_feature_pipelines_match_between_training_and_evaluation(spec):
     """The Stable-Baselines3 environment and PolicyController must feed a policy the same
     features for the same observations, also across the end of an episode."""
@@ -279,3 +279,34 @@ def test_fail_penalty_turns_leaving_the_bound_into_a_failure():
         assert np.allclose(r1, r0 - 50.0 * out, atol=1e-5)
         seen |= out
     assert seen.all()
+
+
+def test_recurrent_policy_keeps_one_memory_per_environment():
+    """A policy with its own memory, run through PolicyController: the action for an
+    environment depends on that environment's history only, and the memory is used."""
+    pytest.importorskip("sb3_contrib")
+    from sb3_contrib import RecurrentPPO
+    from fsi_sim.policy import PolicyController, make_features
+    from fsi_sim.sb3 import SB3VecEnv
+    venv = SB3VecEnv(make_env("train", 2, seed=5), make_features("recurrent"))
+    model = RecurrentPPO("MlpLstmPolicy", venv, n_steps=8, batch_size=16, seed=0, device="cpu",
+                         policy_kwargs=dict(lstm_hidden_size=16))
+    rng = np.random.default_rng(1)
+    obs = rng.normal(size=(6, 3, 15)).astype(np.float32)
+
+    def run(rows):
+        env = make_env("train", len(rows), seed=5)
+        ctrl = PolicyController(model, make_features("recurrent"))
+        ctrl.reset(env)
+        return np.stack([ctrl.act(o[rows]) for o in obs])
+
+    together = run([0, 1, 2])
+    for i in range(3):
+        np.testing.assert_allclose(run([i])[:, 0], together[:, i], atol=1e-5)
+    # same observation at the last step, different history before it: a different action
+    other = obs.copy()
+    other[:-1] += 1.0
+    ctrl = PolicyController(model, make_features("recurrent"))
+    ctrl.reset(make_env("train", 3, seed=5))
+    last = np.stack([ctrl.act(o) for o in other])[-1]
+    assert np.abs(last - together[-1]).max() > 1e-4

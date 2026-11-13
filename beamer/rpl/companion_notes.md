@@ -100,7 +100,7 @@ Three follow-up checks on the same episodes (3 seeds each). None of them changed
 - **Training the policy on more varied flows did not help on vortex pairs**, and it made the policies without pretraining worse on streets (same number of training steps, spread over more flows).
 - **Changing the reward did not help either.** Making "swept away" an explicit failure with a large penalty left L2 and vortex pairs unchanged.
 - **Still unexplained:** on vortex pairs every learned policy holds position less precisely (error about 0.2) than the hand-written C0 (0.16), whatever we changed.
-- **Missing baseline:** a recurrent policy trained from scratch end to end (same network as C2, nothing frozen). Until that is run we cannot say pretraining beats what RL could learn by itself.
+- **Model-free policy with its own memory** (`C1-recurrent`: an LSTM trained from scratch by PPO together with the policy, nothing pretrained). With the same amount of training it is swept away in 2.9% of L1 episodes and 10.7% of L2 episodes, against 0.5% and 7.8% with the pretrained encoder. So pretraining still wins on streets, by a wide margin on L1 and a small one on L2. A run three times longer is in progress.
 
 Things to be honest about if asked:
 

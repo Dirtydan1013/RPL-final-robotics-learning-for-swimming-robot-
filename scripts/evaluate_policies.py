@@ -32,12 +32,9 @@ def _controller(run):
     if run is None:
         return DOBController(**C0_GAINS)
     import torch
-    from stable_baselines3 import PPO
-    from fsi_sim.policy import PolicyController, make_features
+    from fsi_sim.policy import load_policy
     torch.set_num_threads(1)
-    cfg = json.load(open(os.path.join(run, "config.json")))
-    model = PPO.load(os.path.join(run, "policy.zip"), device="cpu")
-    return PolicyController(model, make_features(cfg["features"], cfg["seed"]))
+    return load_policy(run)
 
 
 def _score(job):

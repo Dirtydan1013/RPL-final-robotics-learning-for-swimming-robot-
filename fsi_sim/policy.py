@@ -8,6 +8,10 @@ only place where the controllers C1 and C2 differ:
 ``EncoderFeatures``  C2: the current observation plus the latent state of a frozen
                      Stage I force predictor that has read the whole episode so far
 
+A third kind of policy has a memory of its own: ``"recurrent"`` feeds only the current
+observation to a policy with an LSTM that PPO trains from scratch together with the
+policy (model-free, nothing pretrained, nothing frozen).
+
 The same pipeline object is used inside the Stable-Baselines3 environment
 (``fsi_sim/sb3.py``) during training and inside :class:`PolicyController` during
 evaluation, so a policy is always fed exactly what it was trained on.
@@ -81,9 +85,11 @@ class EncoderFeatures:
 
 
 def make_features(spec, seed=0):
-    """``"window"``, ``"random-encoder"`` or the path of a predictor's ``model.pt``."""
+    """``"window"``, ``"recurrent"``, ``"random-encoder"`` or the path of a predictor's ``model.pt``."""
     if spec == "window":
         return WindowFeatures()
+    if spec == "recurrent":
+        return WindowFeatures(k=1)            # the scaled current observation; the policy remembers
     if spec == "random-encoder":
         return EncoderFeatures(None, seed=seed)
     return EncoderFeatures(M.load_predictor(spec))
@@ -99,7 +105,24 @@ class PolicyController:
 
     def reset(self, env):
         self.features.reset(env.n_envs, env.n_obs)
+        self.state, self.start = None, np.ones(env.n_envs, dtype=bool)     # memory of a recurrent policy
 
     def act(self, obs, env=None):
-        action, _ = self.model.predict(self.features.step(obs), deterministic=True)
+        action, self.state = self.model.predict(self.features.step(obs), state=self.state,
+                                                episode_start=self.start, deterministic=True)
+        self.start = np.zeros_like(self.start)
         return action
+
+
+def load_policy(run):
+    """The trained policy in the directory ``run`` (written by ``scripts/train_policy.py``)
+    as a :class:`PolicyController`."""
+    import json
+    import os
+    cfg = json.load(open(os.path.join(run, "config.json")))
+    if cfg["features"] == "recurrent":
+        from sb3_contrib import RecurrentPPO as Algo
+    else:
+        from stable_baselines3 import PPO as Algo
+    model = Algo.load(os.path.join(run, "policy.zip"), device="cpu")
+    return PolicyController(model, make_features(cfg["features"], cfg["seed"]))

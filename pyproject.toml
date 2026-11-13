@@ -16,7 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
-learn = ["torch>=2.2", "stable-baselines3>=2.3"]
+learn = ["torch>=2.2", "stable-baselines3>=2.3", "sb3-contrib>=2.3"]
 
 [tool.setuptools]
 packages = ["fsi_sim"]

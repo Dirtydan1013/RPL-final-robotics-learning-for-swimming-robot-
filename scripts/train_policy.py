@@ -2,9 +2,12 @@
 
     python scripts/train_policy.py --features window --name C1 --seed 0
     python scripts/train_policy.py --features runs/predictor/blackbox-diverse_s0/model.pt --name C2-diverse
+    python scripts/train_policy.py --features recurrent --name C1-recurrent
 
 ``--features`` selects what the policy sees (see ``fsi_sim/policy.py``): a window of
-raw observations (C1), a frozen pretrained encoder (C2), or ``random-encoder``.
+raw observations (C1), a frozen pretrained encoder (C2), ``random-encoder``, or
+``recurrent``: the current observation only, to a policy with its own LSTM that PPO
+trains from scratch (needs ``sb3-contrib``).
 Writes ``runs/policy/<name>_s<seed>/`` with ``policy.zip``, ``progress.csv`` and ``config.json``.
 """
 import argparse
@@ -39,10 +42,11 @@ def main():
                          "(0: it only cuts the episode short); bound / (1 - gamma) is the cost of "
                          "staying at the bound for ever")
     ap.add_argument("--eval-every", type=int, default=20, help="in policy updates")
+    ap.add_argument("--threads", type=int, default=1, help="PyTorch CPU threads")
     ap.add_argument("--out", default="runs/policy")
     args = ap.parse_args()
 
-    torch.set_num_threads(1)
+    torch.set_num_threads(args.threads)
     from stable_baselines3 import PPO
     from stable_baselines3.common.vec_env import VecMonitor, VecNormalize
 
@@ -55,10 +59,17 @@ def main():
                    fail_penalty=args.fail_penalty)
     venv = VecNormalize(VecMonitor(SB3VecEnv(env, features)), norm_obs=False, norm_reward=True,
                         gamma=args.gamma)
-    model = PPO("MlpPolicy", venv, n_steps=args.rollout, batch_size=2048, n_epochs=5,
-                learning_rate=args.lr, gamma=args.gamma, gae_lambda=0.95, ent_coef=0.0,
-                clip_range=0.2, seed=args.seed, device="cpu", verbose=0,
-                policy_kwargs=dict(net_arch=dict(pi=[128, 128], vf=[128, 128]), log_std_init=-0.7))
+    common = dict(n_steps=args.rollout, batch_size=2048, n_epochs=5, learning_rate=args.lr,
+                  gamma=args.gamma, gae_lambda=0.95, ent_coef=0.0, clip_range=0.2, seed=args.seed,
+                  device="cpu", verbose=0)
+    heads = dict(net_arch=dict(pi=[128, 128], vf=[128, 128]), log_std_init=-0.7)
+    if args.features == "recurrent":
+        # memory of the same size as the Stage I encoder, one for the actor and one for the critic
+        from sb3_contrib import RecurrentPPO
+        model = RecurrentPPO("MlpLstmPolicy", venv, **common,
+                             policy_kwargs=dict(lstm_hidden_size=128, n_lstm_layers=1, **heads))
+    else:
+        model = PPO("MlpPolicy", venv, **common, policy_kwargs=heads)
 
     # validation uses its own feature pipeline and fixed L1 episodes, so curves are comparable
     val_ctrl = PolicyController(model, make_features(args.features, args.seed))
