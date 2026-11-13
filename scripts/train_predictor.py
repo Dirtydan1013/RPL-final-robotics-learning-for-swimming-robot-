@@ -115,13 +115,17 @@ def main():
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--calm-weight", type=float, default=1.0,
                     help="weight of the vortex-free constraint for --kind joint")
-    ap.add_argument("--train-episodes", type=int, default=None, help="use only the first n")
+    ap.add_argument("--train-episodes", type=int, default=None,
+                    help="use only the first n episodes of each training set")
+    ap.add_argument("--train-sets", nargs="+", default=["train"],
+                    help="dataset names to train on; several are joined")
+    ap.add_argument("--tag", default=None, help="name of the run instead of the model kind")
     ap.add_argument("--data", default="data")
     ap.add_argument("--out", default="runs/predictor")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
 
-    name = "baselines" if args.baselines else f"{args.kind}_s{args.seed}"
+    name = "baselines" if args.baselines else f"{args.tag or args.kind}_s{args.seed}"
     out = os.path.join(args.out, name)
     os.makedirs(out, exist_ok=True)
     logf = open(os.path.join(out, "log.txt"), "w")
@@ -153,11 +157,17 @@ def main():
                   indent=1)
         return
 
-    train = M.load(os.path.join(args.data, "train.npz"), dev)
-    if args.train_episodes:
-        E = train["obs"].shape[0]
-        train = {k: (v[:args.train_episodes] if torch.is_tensor(v) and v.shape[0] == E else v)
-                 for k, v in train.items()}
+    parts = []
+    for set_name in args.train_sets:
+        part = M.load(os.path.join(args.data, set_name + ".npz"), dev)
+        E = part["obs"].shape[0]
+        n = args.train_episodes or E
+        parts.append({k: (v[:n] if torch.is_tensor(v) and v.shape[0] == E else v)
+                      for k, v in part.items()})
+    train = {k: (torch.cat([p[k] for p in parts]) if torch.is_tensor(v) and v.dim() > 0
+                 and v.shape[0] == parts[0]["obs"].shape[0] else v)
+             for k, v in parts[0].items()}
+    del parts
     extra = {}
     self_model = None
     if args.kind == "structured":

@@ -11,7 +11,8 @@ import os
 import numpy as np
 
 LEVELS = ["L1", "L2", "L3-gas", "L3-dipoles"]
-KINDS = ["blackbox", "structured", "joint", "residual", "oracle"]
+KINDS = ["blackbox", "structured", "joint", "residual", "oracle",
+         "blackbox-gasonly", "blackbox-mix", "blackbox-gasspeeds"]      # the last two: black box trained on other flows
 
 
 def main():

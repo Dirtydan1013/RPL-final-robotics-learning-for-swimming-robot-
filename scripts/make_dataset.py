@@ -42,7 +42,7 @@ def main():
     os.makedirs(args.out, exist_ok=True)
     with Pool(args.workers) as pool:
         for suite in args.suites:
-            n = args.episodes or STANDARD[suite]
+            n = args.episodes or STANDARD.get(suite, 4096)
             jobs = [(suite, i, min(args.chunk, n - i * args.chunk), args.vortices)
                     for i in range(-(-n // args.chunk))]
             t0 = time.time()

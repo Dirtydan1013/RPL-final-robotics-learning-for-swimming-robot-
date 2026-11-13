@@ -43,11 +43,18 @@ SUITES = {
     "L3-gas": [("gas", dict(n=32, box=(-46.0, 6.0, -4.0, 4.0)))],
     "L3-dipoles": [("dipoles", dict(n_dipoles=8, dist=(4.0, 24.0)))],
     "calib": [("calm", dict(u_inf=u)) for u in (0.0, 0.5, 1.0, 1.5)],
+    # alternative training flows, for asking what the training distribution does to transfer:
+    # random vortices only (the same family as L3-gas, other episodes)
+    "train-gas": [("gas", dict(n=32, box=(-46.0, 6.0, -4.0, 4.0)))],
+    # random vortices in streams of several speeds, still water included
+    "train-gas-speeds": [("gas", dict(n=32, box=(-46.0, 6.0, -4.0, 4.0), u_inf=u))
+                         for u in (0.0, 0.5, 1.0, 1.5)],
 }
 
 # seeds are disjoint between suites so that L1 never repeats a training episode
 SUITE_SEED = {"train": 0, "L1": 1_000_000, "L2": 2_000_000, "L3-gas": 3_000_000,
-              "L3-dipoles": 4_000_000, "calib": 5_000_000}
+              "L3-dipoles": 4_000_000, "calib": 5_000_000, "train-gas": 6_000_000,
+              "train-gas-speeds": 7_000_000}
 
 STRENGTH = 1.5
 ENV_DEFAULTS = dict(task="station", dt=0.05, n_sub=5, max_steps=200, f_max=1.5)
