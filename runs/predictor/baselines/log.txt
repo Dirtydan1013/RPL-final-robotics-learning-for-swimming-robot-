@@ -1,0 +1,3 @@
+baselines: device cpu , torch 2.11.0+cu128
+       persistence: L1 0.58/1.16  L2 0.69/1.15  L3-gas 0.38/0.79  L3-dipoles 1.21/1.40
+ no_vortex_physics: L1 0.77/0.77  L2 0.77/0.88  L3-gas 0.57/0.53  L3-dipoles 0.97/1.00

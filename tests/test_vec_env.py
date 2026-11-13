@@ -203,3 +203,27 @@ def test_self_pressure_is_the_calm_water_reading():
     for _ in range(10):
         obs, _, _, _, info = env.step(rng.uniform(-1, 1, (3, 3)))
     np.testing.assert_allclose(info["p_self"], info["p_sensors"], atol=1e-9)
+
+
+def test_prediction_baselines_and_windows():
+    """In vortex-free water thrust-and-drag physics must reproduce the future force
+    (this checks the frame bookkeeping under yaw); windows must line up with the data."""
+    torch = pytest.importorskip("torch")
+    from fsi_sim import models as M
+    from fsi_sim.data import collect
+    raw = collect("calib", n_episodes=8, seed=3, max_steps=40)
+    d = {k: (torch.as_tensor(v, dtype=torch.float32) if np.ndim(v) > 0 and k != "flow_id" else v)
+         for k, v in raw.items()}
+    H, burn = 6, 4
+    acts, target = M.windows(d, H, burn)
+    np.testing.assert_array_equal(acts[2, 5].numpy(), raw["action"][2, burn + 5:burn + 5 + H])
+    np.testing.assert_array_equal(target[2, 5].numpy(), raw["f_water"][2, burn + 6:burn + 6 + H])
+    pred = M.no_vortex_physics(d, H, burn, n_sub=50)
+    assert float((pred - target).abs().max()) < 0.02 * float(target.abs().max())
+    err = M.horizon_errors(pred, target, d, burn, mask=M.on_station(d, H, burn))
+    assert max(err["force"]) < 0.02
+    # every learned variant produces predictions of the right shape
+    for kind in M.KINDS:
+        sm = M.SelfPressure() if kind == "structured" else None
+        out, tgt = M.ForcePredictor(kind, hidden=16, self_model=sm)(d, H, burn)
+        assert out.shape == tgt.shape == (8, 40 - H + 1 - burn, H, 2)

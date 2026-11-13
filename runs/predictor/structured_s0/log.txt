@@ -1,0 +1,25 @@
+structured_s0: device cuda NVIDIA GeForce GTX 1080 Ti, cuDNN off, torch 2.14.1+cu126
+  self-pressure epoch   0  mse 5.6279  coef [0.9989522099494934, 0.9776126146316528, 1.0226075649261475]
+  self-pressure epoch  10  mse 2.5001  coef [1.0000030994415283, 0.9066219925880432, 1.1234737634658813]
+  self-pressure epoch  20  mse 0.3368  coef [1.0000001192092896, 1.1943403482437134, 0.7970399260520935]
+  self-pressure epoch  30  mse 0.0770  coef [1.0, 1.2665003538131714, 0.6841731071472168]
+  self-pressure epoch  40  mse 0.0583  coef [1.0, 1.281577706336975, 0.6613588929176331]
+  self-pressure epoch  50  mse 0.0541  coef [1.0, 1.2848870754241943, 0.6566512584686279]
+  self-pressure epoch  59  mse 0.0535  coef [1.0, 1.2852789163589478, 0.6561188101768494]
+  share of true self-pressure explained: calib 0.995  train -1.771  L1 -1.541  L2 -3.218  L3-gas -0.110  L3-dipoles -0.335
+  123,522 trainable parameters, 4096 training episodes
+  epoch   0  train loss 0.7242  L1 on-station force error h=1 0.718 h=12 0.785  (5 s)
+  epoch   5  train loss 0.3684  L1 on-station force error h=1 0.473 h=12 0.751  (31 s)
+  epoch  10  train loss 0.2573  L1 on-station force error h=1 0.450 h=12 0.737  (57 s)
+  epoch  15  train loss 0.2350  L1 on-station force error h=1 0.423 h=12 0.732  (82 s)
+  epoch  20  train loss 0.2162  L1 on-station force error h=1 0.413 h=12 0.728  (108 s)
+  epoch  25  train loss 0.2007  L1 on-station force error h=1 0.398 h=12 0.725  (134 s)
+  epoch  30  train loss 0.1939  L1 on-station force error h=1 0.388 h=12 0.723  (160 s)
+  epoch  35  train loss 0.1884  L1 on-station force error h=1 0.381 h=12 0.721  (187 s)
+  epoch  40  train loss 0.1853  L1 on-station force error h=1 0.377 h=12 0.719  (213 s)
+  epoch  45  train loss 0.1821  L1 on-station force error h=1 0.373 h=12 0.718  (239 s)
+  epoch  50  train loss 0.1806  L1 on-station force error h=1 0.371 h=12 0.717  (266 s)
+  epoch  55  train loss 0.1798  L1 on-station force error h=1 0.370 h=12 0.717  (281 s)
+  epoch  59  train loss 0.1797  L1 on-station force error h=1 0.370 h=12 0.717  (293 s)
+  final on-station force error (h=1 / h=12): train 0.37/0.74  L1 0.37/0.72  L2 0.39/0.91  L3-gas 0.30/0.54  L3-dipoles 0.68/1.18
+  final force error, all windows (h=1 / h=12): train 0.25/0.48  L1 0.25/0.49  L2 0.33/1.06  L3-gas 0.27/0.50  L3-dipoles 0.65/1.09

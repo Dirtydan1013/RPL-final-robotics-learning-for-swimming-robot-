@@ -3,8 +3,8 @@
     python scripts/make_dataset.py                      # the standard sets, into data/
     python scripts/make_dataset.py --suites train --episodes 256 --name small
 
-Standard sets: ``train`` (4096 episodes) and 512 episodes each of ``L1``, ``L2``,
-``L3-gas`` and ``L3-dipoles``.  See ``fsi_sim/data.py`` for the file layout.
+Standard sets: ``train`` (4096 episodes), 512 episodes each of ``L1``, ``L2``,
+``L3-gas`` and ``L3-dipoles``, and ``calib`` (1024 episodes without vortices).  See ``fsi_sim/data.py`` for the file layout.
 """
 import argparse
 import os
@@ -20,7 +20,7 @@ import numpy as np                                               # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from fsi_sim.data import collect, concatenate                     # noqa: E402
 
-STANDARD = {"train": 4096, "L1": 512, "L2": 512, "L3-gas": 512, "L3-dipoles": 512}
+STANDARD = {"train": 4096, "L1": 512, "L2": 512, "L3-gas": 512, "L3-dipoles": 512, "calib": 1024}
 
 
 def _chunk(job):

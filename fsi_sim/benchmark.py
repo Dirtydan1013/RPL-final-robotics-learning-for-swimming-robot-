@@ -8,6 +8,8 @@ Levels
 ``L1``     same family, same parameter range, new random draws
 ``L2``     same family, parameters outside the training range
 ``L3``     another flow family (random vortices in a stream; self-propelled pairs)
+``calib``  no vortices, streams of several speeds: the "still-water tank" in which the
+           robot can learn what its own motion does to its pressure sensors
 
 One episode lasts ``max_steps * dt * n_sub`` = 50 time units; every suite is
 sized so that vortices keep arriving for about that long.
@@ -40,11 +42,12 @@ SUITES = {
            ("karman", dict(gamma=(1.5, 2.5), spacing=(4.5, 5.5), n_pairs=10))],  # wider
     "L3-gas": [("gas", dict(n=32, box=(-46.0, 6.0, -4.0, 4.0)))],
     "L3-dipoles": [("dipoles", dict(n_dipoles=8, dist=(4.0, 24.0)))],
+    "calib": [("calm", dict(u_inf=u)) for u in (0.0, 0.5, 1.0, 1.5)],
 }
 
 # seeds are disjoint between suites so that L1 never repeats a training episode
 SUITE_SEED = {"train": 0, "L1": 1_000_000, "L2": 2_000_000, "L3-gas": 3_000_000,
-              "L3-dipoles": 4_000_000}
+              "L3-dipoles": 4_000_000, "calib": 5_000_000}
 
 STRENGTH = 1.5
 ENV_DEFAULTS = dict(task="station", dt=0.05, n_sub=5, max_steps=200, f_max=1.5)

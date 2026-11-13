@@ -6,6 +6,10 @@ __pycache__/
 results/*.gif
 runs/*
 !runs/calibration/
+!runs/predictor/
+runs/predictor/**/model.pt
+runs/predictor/*.out
+runs/**/slurm-*.out
 data/
 # LaTeX build products
 *.aux

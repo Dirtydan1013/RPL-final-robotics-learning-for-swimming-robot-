@@ -64,7 +64,13 @@ What goes wrong for C0 is specific. A strong vortex that reaches the robot can s
 
 ## Where we are
 
-Done: the simulator and its rendering, the test flows, the two hand-written controllers C0 and C4, the difficulty calibration, and the pretraining data (4,096 training episodes, plus 512 for each test level). No learning has been done yet: neither the prediction model nor any trained policy. The next step is the prediction model.
+Done: the simulator and its rendering, the test flows, the two hand-written controllers C0 and C4, the difficulty calibration, the pretraining data (4,096 training episodes, plus 512 for each test level), and a first round of prediction models. No control policy has been trained yet.
+
+First prediction results (3 random seeds each; figure in `results/prediction.png`):
+
+- **The models do predict the force.** On flows like the training ones, the error one control step ahead is about 35% of the typical force, against 58% for assuming the force stays the same. The advantage fades with look-ahead and is small beyond two vortex-passing times.
+- **Prediction gets worse in unseen flows.** For vortex pairs, which the model never saw, it is worse than not sensing the flow at all once it looks further than one vortex-passing time.
+- **Separating the robot's own signal has not helped so far.** We tried four ways of doing it, including giving the model the exact answer. None is clearly better than the plain model in unseen flows. This goes against the hypothesis on slide 1, and we will say so.
 
 Three things to be honest about if asked:
 

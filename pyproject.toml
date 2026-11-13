@@ -25,13 +25,14 @@ packages = ["fsi_sim"]
 testpaths = ["tests"]
 filterwarnings = ["ignore:.*Box observation space.*:UserWarning"]
 
-# The cluster's NVIDIA driver (570) supports CUDA up to 12.8, while the default PyTorch wheel
-# targets a newer CUDA. uv takes PyTorch from the CUDA 12.8 index; with plain pip add
-#   --extra-index-url https://download.pytorch.org/whl/cu128
+# PyTorch build: the default wheel targets a CUDA newer than the cluster's NVIDIA driver (570)
+# supports, and the CUDA 12.8 wheels no longer run on the older GPUs we have (V100, GTX 1080 Ti).
+# The CUDA 12.6 wheels work on all of them. With plain pip add
+#   --extra-index-url https://download.pytorch.org/whl/cu126
 [tool.uv.sources]
-torch = { index = "pytorch-cu128" }
+torch = { index = "pytorch-cu126" }
 
 [[tool.uv.index]]
-name = "pytorch-cu128"
-url = "https://download.pytorch.org/whl/cu128"
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
 explicit = true
