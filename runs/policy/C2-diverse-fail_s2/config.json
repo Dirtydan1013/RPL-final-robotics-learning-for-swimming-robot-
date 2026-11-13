@@ -1,0 +1,15 @@
+{
+ "features": "runs/predictor/blackbox-diverse_s2/model.pt",
+ "name": "C2-diverse-fail",
+ "seed": 2,
+ "suite": "train",
+ "steps": 3000000.0,
+ "envs": 256,
+ "rollout": 64,
+ "lr": 0.0003,
+ "gamma": 0.98,
+ "bound": 6.0,
+ "fail_penalty": 300.0,
+ "eval_every": 20,
+ "out": "runs/policy"
+}

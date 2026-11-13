@@ -1,0 +1,15 @@
+{
+ "features": "random-encoder",
+ "name": "C2-random-fail",
+ "seed": 0,
+ "suite": "train",
+ "steps": 3000000.0,
+ "envs": 256,
+ "rollout": 64,
+ "lr": 0.0003,
+ "gamma": 0.98,
+ "bound": 6.0,
+ "fail_penalty": 300.0,
+ "eval_every": 20,
+ "out": "runs/policy"
+}

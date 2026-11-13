@@ -87,7 +87,20 @@ First control results (figure in `results/control.png`, table from `scripts/summ
 - **It does not help on the other flow families.** On random vortices and vortex pairs the pretrained and the untrained encoder are equal within the spread between seeds, and on vortex pairs no learned policy beats the hand-written C0.
 - **Pretraining on more varied flows improved prediction but not control.** The encoder trained on streets plus random vortices predicts better on every level, yet its policies score the same as those of the street-only encoder. The policy itself was trained on the street only in both cases.
 - **Every learned policy is still far from C4.** While holding station, the best ones keep the robot within about 0.1 units; the planner manages 0.04.
-- **Open check.** C1 was still improving when training stopped (`results/control_training.png`), so part of its gap may be training time and not a real limit. Longer runs of the two policies without pretraining are in progress.
+Three follow-up checks on the same episodes (3 seeds each). None of them changed the picture:
+
+| Share of episodes swept away | L1 | L2 | L3 vortex pairs |
+| --- | --- | --- | --- |
+| C2, encoder never trained, 3 times longer training | 1.8% | 13.5% | 0.1% |
+| C1, 3 times longer training | 3.5% | 14.2% | 4.0% |
+| C2, street encoder, policy trained on street + random vortices | 0.4% | 8.9% | 0.4% |
+| C2, street encoder, being swept away counts as failure in the reward | 0.1% | 7.8% | 0.8% |
+
+- **The benefit of pretraining on streets is not only speed.** Trained three times longer, the policies without pretraining are still swept away about four times as often on L1 and almost twice as often on L2 as the pretrained ones.
+- **Training the policy on more varied flows did not help on vortex pairs**, and it made the policies without pretraining worse on streets (same number of training steps, spread over more flows).
+- **Changing the reward did not help either.** Making "swept away" an explicit failure with a large penalty left L2 and vortex pairs unchanged.
+- **Still unexplained:** on vortex pairs every learned policy holds position less precisely (error about 0.2) than the hand-written C0 (0.16), whatever we changed.
+- **Missing baseline:** a recurrent policy trained from scratch end to end (same network as C2, nothing frozen). Until that is run we cannot say pretraining beats what RL could learn by itself.
 
 Things to be honest about if asked:
 

@@ -260,3 +260,22 @@ def test_feature_pipelines_match_between_training_and_evaluation(spec):
                 np.testing.assert_allclose(pipe.step(info["final_obs"]), terminal, atol=1e-6)
             pipe.reset(3, env.n_obs)
         np.testing.assert_allclose(pipe.step(obs), feats[k + 1], atol=1e-6)
+
+
+def test_fail_penalty_turns_leaving_the_bound_into_a_failure():
+    """Same episodes with and without the penalty: identical until a body leaves the bound;
+    there the default cuts the episode short and the penalty variant ends it at a cost."""
+    from fsi_sim.benchmark import make_env
+    plain = make_env("train", 32, seed=3, bound=2.0, auto_reset=False)
+    fail = make_env("train", 32, seed=3, bound=2.0, fail_penalty=50.0, auto_reset=False)
+    plain.reset(), fail.reset()
+    seen = np.zeros(32, dtype=bool)
+    for _ in range(60):                                   # no thrust: the stream carries every body away
+        _, r0, term0, trunc0, i0 = plain.step(np.zeros((32, 3)))
+        _, r1, term1, trunc1, i1 = fail.step(np.zeros((32, 3)))
+        out = i0["out_of_bounds"]
+        assert not term0.any() and (trunc0 == out).all()
+        assert (term1 == out).all() and not trunc1.any()
+        assert np.allclose(r1, r0 - 50.0 * out, atol=1e-5)
+        seen |= out
+    assert seen.all()

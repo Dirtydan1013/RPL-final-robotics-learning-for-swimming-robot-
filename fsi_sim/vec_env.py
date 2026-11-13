@@ -57,7 +57,7 @@ class BatchedFSIEnv:
 
     def __init__(self, n_envs=1, flows="karman", task="station", n_sensors=8, dt=0.05, n_sub=5,
                  max_steps=200, f_max=1.5, yaw_max=1.0, p_ref=0.5, p_clip=20.0,
-                 target_dist=(5.0, 8.0), success_radius=0.5, bound=14.0,
+                 target_dist=(5.0, 8.0), success_radius=0.5, bound=14.0, fail_penalty=0.0,
                  differential_pressure=False, obs_ground_velocity=False,
                  noise_p=0.0, noise_acc=0.0, random_heading=True,
                  body=None, seed=None, auto_reset=True):
@@ -69,6 +69,7 @@ class BatchedFSIEnv:
         self.n_sensors, self.dt, self.n_sub, self.max_steps = n_sensors, dt, n_sub, max_steps
         self.f_max, self.yaw_max, self.p_ref, self.p_clip = f_max, yaw_max, p_ref, p_clip
         self.target_dist, self.success_radius, self.bound = target_dist, success_radius, bound
+        self.fail_penalty = fail_penalty
         self.differential_pressure = differential_pressure
         self.obs_ground_velocity = obs_ground_velocity
         self.noise_p, self.noise_acc = noise_p, noise_acc
@@ -224,10 +225,18 @@ class BatchedFSIEnv:
             reward = (d_prev - d) - effort
             terminated = d < self.success_radius
             reward = reward + 10.0 * terminated
-        truncated = (self.steps >= self.max_steps) | (d > self.bound)
+        out = d > self.bound
+        if self.fail_penalty:
+            # leaving the bound is a failure: the episode truly ends there, at a one-off cost
+            terminated = terminated | out
+            reward = reward - self.fail_penalty * out
+            truncated = (self.steps >= self.max_steps) & ~terminated
+        else:
+            # default: leaving the bound only cuts the episode short, like running out of time
+            truncated = (self.steps >= self.max_steps) | out
         info = self.privileged()
         info["is_success"] = d < self.success_radius
-        info["out_of_bounds"] = d > self.bound
+        info["out_of_bounds"] = out
         obs = self._obs()
         done = terminated | truncated
         if self.auto_reset and done.any():

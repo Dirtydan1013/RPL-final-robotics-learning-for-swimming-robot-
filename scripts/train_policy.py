@@ -34,6 +34,10 @@ def main():
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--gamma", type=float, default=0.98)
     ap.add_argument("--bound", type=float, default=6.0, help="episodes end beyond this distance")
+    ap.add_argument("--fail-penalty", type=float, default=0.0,
+                    help="if set, going beyond --bound ends the episode as a failure at this cost "
+                         "(0: it only cuts the episode short); bound / (1 - gamma) is the cost of "
+                         "staying at the bound for ever")
     ap.add_argument("--eval-every", type=int, default=20, help="in policy updates")
     ap.add_argument("--out", default="runs/policy")
     args = ap.parse_args()
@@ -47,7 +51,8 @@ def main():
     json.dump(vars(args), open(os.path.join(out, "config.json"), "w"), indent=1)
 
     features = make_features(args.features, args.seed)
-    env = make_env(args.suite, args.envs, seed=10_000 + args.seed, bound=args.bound)
+    env = make_env(args.suite, args.envs, seed=10_000 + args.seed, bound=args.bound,
+                   fail_penalty=args.fail_penalty)
     venv = VecNormalize(VecMonitor(SB3VecEnv(env, features)), norm_obs=False, norm_reward=True,
                         gamma=args.gamma)
     model = PPO("MlpPolicy", venv, n_steps=args.rollout, batch_size=2048, n_epochs=5,

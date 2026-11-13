@@ -50,11 +50,15 @@ SUITES = {
     "train-gas-speeds": [("gas", dict(n=32, box=(-46.0, 6.0, -4.0, 4.0), u_inf=u))
                          for u in (0.0, 0.5, 1.0, 1.5)],
 }
+# the training street and the multi-speed random vortices in equal shares (a flow is drawn
+# uniformly from the list, so the street is listed four times): the flows of the "diverse"
+# pretraining set, here for training the policy itself
+SUITES["train-mix"] = SUITES["train"] * 4 + SUITES["train-gas-speeds"]
 
 # seeds are disjoint between suites so that L1 never repeats a training episode
 SUITE_SEED = {"train": 0, "L1": 1_000_000, "L2": 2_000_000, "L3-gas": 3_000_000,
               "L3-dipoles": 4_000_000, "calib": 5_000_000, "train-gas": 6_000_000,
-              "train-gas-speeds": 7_000_000}
+              "train-gas-speeds": 7_000_000, "train-mix": 8_000_000}
 
 STRENGTH = 1.5
 ENV_DEFAULTS = dict(task="station", dt=0.05, n_sub=5, max_steps=200, f_max=1.5)

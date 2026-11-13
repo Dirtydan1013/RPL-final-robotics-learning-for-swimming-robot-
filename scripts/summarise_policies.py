@@ -7,6 +7,7 @@ C4, the planner that sees the true flow, was only scored on 16 episodes per leve
 (``runs/calibration``); its row is printed with the 16-episode set.
 """
 import argparse
+import glob
 import json
 import os
 from collections import defaultdict
@@ -14,16 +15,21 @@ from collections import defaultdict
 import numpy as np
 
 LEVELS = ["L1", "L2", "L3-gas", "L3-dipoles"]
-ORDER = ["C0", "C1", "C2-random", "C2-street", "C2-diverse"]
+ORDER = ["C0", "C1", "C2-random", "C2-street", "C2-diverse",
+         "C1-long", "C2-random-long",                                        # 10M steps instead of 3.3M
+         "C1-mix", "C2-random-mix", "C2-street-mix", "C2-diverse-mix",       # policy trained on train-mix
+         "C1-fail", "C2-random-fail", "C2-street-fail", "C2-diverse-fail"]   # leaving the bound is a failure
 LOST_RADIUS = 3.0
 
 
-def load(path="runs/policy/evaluation.json"):
-    """{(episodes, suite, controller): [per-seed dict of per-episode arrays]}"""
+def load(paths=("runs/policy/evaluation.json",)):
+    """{(episodes, suite, controller): [per-seed dict of per-episode arrays]}, from one or
+    several files written by ``scripts/evaluate_policies.py``."""
     table = defaultdict(list)
-    for r in json.load(open(path))["results"]:
-        name = r["controller"].rsplit("_s", 1)[0]
-        table[(r["episodes"], r["suite"], name)].append({k: np.array(v) for k, v in r["metrics"].items()})
+    for path in [paths] if isinstance(paths, str) else paths:
+        for r in json.load(open(path))["results"]:
+            name = r["controller"].rsplit("_s", 1)[0]
+            table[(r["episodes"], r["suite"], name)].append({k: np.array(v) for k, v in r["metrics"].items()})
     return table
 
 
@@ -49,7 +55,7 @@ def stats(run):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--file", default="runs/policy/evaluation.json")
+    ap.add_argument("--file", nargs="+", default=sorted(glob.glob("runs/policy/evaluation*.json")))
     args = ap.parse_args()
     table, c4 = load(args.file), planner()
     sizes = sorted({k[0] for k in table}, reverse=True)

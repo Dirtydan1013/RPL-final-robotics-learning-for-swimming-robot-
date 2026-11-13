@@ -53,12 +53,14 @@ def main():
     ap.add_argument("--runs", default="runs/policy")
     ap.add_argument("--suites", nargs="+", default=LEVELS)
     ap.add_argument("--episodes", type=int, nargs="+", default=[256, 16])
+    ap.add_argument("--match", default="*", help="score only the runs whose directory name matches")
+    ap.add_argument("--no-c0", action="store_true", help="leave out the reactive baseline")
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--out", default="runs/policy/evaluation.json")
     args = ap.parse_args()
 
-    runs = sorted(os.path.dirname(f) for f in glob.glob(os.path.join(args.runs, "*", "policy.zip")))
-    ctrls = [("C0", None)] + [(os.path.basename(r), r) for r in runs]
+    runs = sorted(os.path.dirname(f) for f in glob.glob(os.path.join(args.runs, args.match, "policy.zip")))
+    ctrls = ([] if args.no_c0 else [("C0", None)]) + [(os.path.basename(r), r) for r in runs]
     jobs = [(name, run, suite, n) for n in args.episodes for suite in args.suites for name, run in ctrls]
     with Pool(args.workers) as pool:
         results = pool.map(_score, jobs, chunksize=1)

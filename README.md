@@ -17,7 +17,7 @@ Python 3.10 or newer. With [uv](https://docs.astral.sh/uv/):
 uv venv --python 3.12
 uv pip install -e ".[dev]"           # simulator, rendering, tests
 uv pip install -e ".[dev,learn]"     # adds PyTorch and Stable-Baselines3
-.venv/bin/python -m pytest           # 29 checks, under a minute
+.venv/bin/python -m pytest           # 30 checks, under a minute
 ```
 
 Plain `python -m venv .venv` followed by `pip install -e ".[dev]"` works as well. PyTorch is
