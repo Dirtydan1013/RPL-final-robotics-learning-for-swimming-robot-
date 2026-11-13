@@ -1,0 +1,71 @@
+# Companion Notes for the RPL Final Project Slides
+
+November 11, 2026. Read alongside `main.pdf` in this folder.
+
+## The project in one paragraph
+
+We want an underwater robot to predict how the water is about to push it, using only what it can feel on its own body. The robot has pressure sensors on its surface, an accelerometer, and knowledge of its own commands. It cannot see the flow. We train a model on that sensor history to predict the force on the robot over the next moments, then train a controller on top of the model. The test is whether both still work in kinds of flow the robot never trained on.
+
+These notes follow the four slides in order. The next section gives the three ideas from fluid mechanics that the slides rely on.
+
+## Three ideas behind the slides
+
+- **A vortex pulls.** A vortex is a spinning patch of water. Its centre is a low-pressure spot, so a body nearby is drawn towards it. Vortices form behind any obstacle in a current and drift downstream in an alternating row called a vortex street.
+- **Pressure on the skin adds up to force.** The water presses on every point of the robot's surface. The sum is the force that moves it. Our sensors sample that pressure at 8 points.
+- **Part of the signal is the robot's own doing.** When the robot accelerates or moves through the water, it creates pressure on its own surface. That part depends only on the robot's motion, not on the flow around it, so it is the same in every flow. What remains carries the information about the vortices.
+
+## Slide 1: what we want to do
+
+The slide gives the setting, the difficulty and the question, then our hypothesis in the green box: separate the pressure the robot causes itself from the pressure the flow causes, and learn only the second.
+
+The figure is a frame from our own simulator. Water flows left to right. The black and white dots are vortices from an obstacle upstream. The grey disc is the robot, and the 8 small dots on it are its pressure sensors, coloured by what they read. The black arrow is the force from the water; the green arrow is the robot's own thrust.
+
+Two points to keep in mind when presenting it:
+
+- The robot knows only the 8 sensor readings and its own acceleration. The vortices, streamlines and background colours are drawn for us, not seen by it.
+- The robot is not fixed in place. It is free to move and is thrusting to hold its position while the vortices pull it around.
+
+## Slide 2: the approach
+
+The method has two stages, shown as the two rows of the diagram.
+
+1. **Stage I, pretraining (teal boxes).** A model reads the recent history of pressure, acceleration and actions, removes the part the robot caused itself, and predicts the force the water will apply next. This needs no reward. The correct answer can be computed on board, because force equals mass times acceleration minus the robot's own thrust.
+2. **Stage II, reinforcement learning (magenta boxes).** The trained model is frozen. A policy takes its output plus the direction to the target and decides thrust and turning.
+
+The three pictures at the bottom are the test of the idea. We train on the vortex street only, then evaluate on two flows the robot has never seen: random vortices in a current, and pairs of vortices that travel on their own.
+
+## Slide 3: resources, part 1
+
+This slide answers the instructor's questions about simulator, benchmark, training code and compute. The coloured tag on each row is its status.
+
+- **Simulator: done.** We wrote our own, because no existing one gives a robot surface-pressure sensors in a flow with vortices. It passes 12 physics checks and runs at about 3,000 steps per second on one CPU core.
+- **Benchmark: defined.** None exists for this setting, so the three flow types and three levels of "unseen" are our own test protocol.
+- **Pretraining code: to write.** A small recurrent network in PyTorch.
+- **Reinforcement learning: available.** Stable-Baselines3, an off-the-shelf library.
+- **Higher fidelity: stretch.** FreeFlow is a public GPU simulator for soft swimmers. We use it only if time allows.
+- **Compute: to confirm.** The simulator needs no GPU. Training the networks will use the lab GPU node.
+
+## Slide 4: resources, part 2
+
+This slide covers how we measure success and what we compare.
+
+The metrics come in three kinds: how accurate the force prediction is, how well the robot holds its position, and how much both get worse in flows it never trained on. The third is the one the project is about.
+
+The five controllers, C0 to C4, are there so each comparison isolates one question:
+
+- **C3 against C0:** does predicting the push beat reacting to it afterwards?
+- **C3 against C2:** does separating the robot's own signal help, or is any pretrained model enough?
+- **C3 against C1:** does pretraining help at all?
+- **C4:** a controller that is told where the vortices are. It shows the best result possible.
+
+The green box is our first task. If the flow is too gentle, every controller succeeds; if it is too strong, every one fails. We tune it until the simple controller (C0) struggles and the informed one (C4) copes.
+
+## Where we are
+
+The simulator, its rendering, the proposal and the slides exist. No learning has been done yet: neither the prediction model nor any trained policy.
+
+Three things to be honest about if asked:
+
+- The simulator is simplified. It is two-dimensional, ignores viscosity, and the robot is a rigid cylinder, not a swimming body. We chose this so the physics could be checked exactly.
+- The robot in the demo videos is driven by a simple hand-written controller that uses information a real robot would not have. It is there to make the picture move, and is not a result.
+- Using the same simulator for both stages cannot show that we save simulation cost. That claim waits for the FreeFlow stretch goal.

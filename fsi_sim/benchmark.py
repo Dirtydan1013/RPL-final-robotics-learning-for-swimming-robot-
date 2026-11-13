@@ -1,0 +1,108 @@
+"""Benchmark definition: flow suites for training and the three levels of unseen
+flow, plus a common evaluation routine so that every controller is scored on
+exactly the same episodes.
+
+Levels
+------
+``train``  Karman street, the range used for pretraining and RL
+``L1``     same family, same parameter range, new random draws
+``L2``     same family, parameters outside the training range
+``L3``     another flow family (random vortices in a stream; self-propelled pairs)
+
+One episode lasts ``max_steps * dt * n_sub`` = 50 time units; every suite is
+sized so that vortices keep arriving for about that long.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+from .vec_env import BatchedFSIEnv
+
+KARMAN_TRAIN = dict(gamma=(1.5, 2.5), spacing=(3.5, 4.5))
+
+SUITES = {
+    "train": [("karman", KARMAN_TRAIN)],
+    "L1": [("karman", KARMAN_TRAIN)],
+    "L2": [("karman", dict(gamma=(2.5, 3.25), spacing=(3.5, 4.5))),      # stronger
+           ("karman", dict(gamma=(1.5, 2.5), spacing=(2.75, 3.5))),      # tighter
+           ("karman", dict(gamma=(1.5, 2.5), spacing=(4.5, 5.5), n_pairs=10))],  # wider
+    "L3-gas": [("gas", dict(n=32, box=(-46.0, 6.0, -4.0, 4.0)))],
+    "L3-dipoles": [("dipoles", dict(n_dipoles=8, dist=(4.0, 24.0)))],
+}
+
+# seeds are disjoint between suites so that L1 never repeats a training episode
+SUITE_SEED = {"train": 0, "L1": 1_000_000, "L2": 2_000_000, "L3-gas": 3_000_000,
+              "L3-dipoles": 4_000_000}
+
+ENV_DEFAULTS = dict(task="station", dt=0.05, n_sub=5, max_steps=200, f_max=1.5)
+
+
+def scaled(flows, strength=1.0):
+    """Multiply every circulation range in a suite by ``strength``."""
+    out = []
+    for name, kw in flows:
+        kw = dict(kw)
+        if name != "calm":
+            from .flows import FLOWS
+            import inspect
+            g = kw.get("gamma", inspect.signature(FLOWS[name]).parameters["gamma"].default)
+            kw["gamma"] = (g[0] * strength, g[1] * strength)
+        out.append((name, kw))
+    return out
+
+
+def make_env(suite, n_envs, seed=0, strength=1.0, **overrides):
+    kwargs = {**ENV_DEFAULTS, **overrides}
+    return BatchedFSIEnv(n_envs, flows=scaled(SUITES[suite], strength),
+                         seed=SUITE_SEED[suite] + seed, **kwargs)
+
+
+def evaluate(controller, suite="L1", n_episodes=32, seed=0, strength=1.0, lost_radius=3.0,
+             return_traces=False, **overrides):
+    """Run ``n_episodes`` synchronised episodes and return per-episode metrics.
+
+    The episodes are fixed by ``(suite, seed, strength)`` and the flow settings,
+    not by the controller, so different controllers face identical flows.
+
+    Metrics (one value per episode)
+        rms       root-mean-square distance from the target
+        peak      largest distance from the target
+        outside   fraction of time further than one body radius from the target
+        effort    mean thrust magnitude, in units of the thrust limit
+        saturated fraction of time at the thrust limit
+        lost      1 if the body ever got further than ``lost_radius`` from the target
+    """
+    env = make_env(suite, n_episodes, seed=seed, strength=strength, auto_reset=False, **overrides)
+    obs = env.reset()
+    controller.reset(env)
+    T = env.max_steps
+    dist = np.empty((T, n_episodes))
+    thrust = np.empty((T, n_episodes))
+    f_water = np.empty((T, n_episodes), dtype=complex)
+    for k in range(T):
+        obs, _, _, _, info = env.step(controller.act(obs, env))
+        dist[k] = info["distance"]
+        thrust[k] = np.abs(info["F_thrust"]) / env.f_max
+        f_water[k] = info["F_vortex"] + info["F_drag"]
+    radius = env.sim.p.a
+    metrics = {
+        "rms": np.sqrt((dist ** 2).mean(0)),
+        "peak": dist.max(0),
+        "outside": (dist > radius).mean(0),
+        "effort": thrust.mean(0),
+        "saturated": (thrust > 0.999).mean(0),
+        "lost": (dist.max(0) > lost_radius).astype(float),
+    }
+    if return_traces:
+        metrics["traces"] = {"dist": dist, "thrust": thrust, "f_water": f_water}
+    return metrics
+
+
+def summarise(metrics):
+    """Mean and standard error over episodes of every metric."""
+    out = {}
+    for k, v in metrics.items():
+        if k == "traces":
+            continue
+        out[k] = (float(v.mean()), float(v.std(ddof=1) / np.sqrt(v.size)) if v.size > 1 else 0.0)
+    return out

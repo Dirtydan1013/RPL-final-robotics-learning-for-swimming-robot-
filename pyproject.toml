@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fsi-sim"
+version = "0.1.0"
+description = "Body-centric fluid-structure interaction model for underwater robot control (RPL final project)"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "gymnasium>=1.0",
+    "matplotlib>=3.8",
+    "pillow>=10",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+learn = ["torch>=2.2", "stable-baselines3>=2.3"]
+
+[tool.setuptools]
+packages = ["fsi_sim"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore:.*Box observation space.*:UserWarning"]
+
+# The cluster's NVIDIA driver (570) supports CUDA up to 12.8, while the default PyTorch wheel
+# targets a newer CUDA. uv takes PyTorch from the CUDA 12.8 index; with plain pip add
+#   --extra-index-url https://download.pytorch.org/whl/cu128
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
