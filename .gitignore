@@ -17,4 +17,3 @@ data/
 *.xdv
 beamer/template/
 *.egg-info/
-.venv-new/

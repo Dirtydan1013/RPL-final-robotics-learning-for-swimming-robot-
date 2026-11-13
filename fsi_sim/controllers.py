@@ -30,6 +30,7 @@ def _unpack(obs, n_sensors):
 
 
 def _action(a_body, yaw=0.0):
+    """Assemble ``(B, 3)`` actions from complex body-frame thrust and a yaw command."""
     out = np.empty((a_body.shape[0], 3), dtype=np.float32)
     out[:, 0], out[:, 1], out[:, 2] = a_body.real, a_body.imag, yaw
     return out
@@ -60,7 +61,11 @@ class DOBController:
 
     Velocity over ground is not observed, so it is taken from the change of the
     target vector between steps (the target is fixed while station keeping).
-    The controller keeps the heading fixed and works in the body frame.
+    The controller itself never turns, but it stays correct if something else
+    adds a yaw command: it reads the yaw it was given from the observation and
+    rotates last step's vectors into the current body frame.
+
+    ``kp``, ``kd`` and ``alpha`` may be arrays with one value per environment.
     """
     privileged = False
 
@@ -69,21 +74,27 @@ class DOBController:
 
     def reset(self, env):
         self.n_sensors, self.f_max, self.step_time = env.n_sensors, env.f_max, env.step_time
+        self.yaw_max = env.yaw_max
         self.m_total = env.sim.p.mass + env.sim.p.added_mass
         self.prev_tgt = None
         self.d_hat = np.zeros(env.n_envs, dtype=complex)
 
-    def act(self, obs, env=None):
+    def force(self, obs):
+        """Commanded thrust in the body frame, before the thrust limit."""
         _, acc, tgt, prev = _unpack(obs, self.n_sensors)
+        # the body frame turned by this angle during the last step
+        turn = np.exp(-1j * self.yaw_max * obs[:, self.n_sensors + 6] * self.step_time)
         if self.prev_tgt is None:
             vel = np.zeros_like(tgt)
         else:
-            vel = -(tgt - self.prev_tgt) / self.step_time
-            d_meas = self.m_total * acc - self.f_max * prev
-            self.d_hat = (1.0 - self.alpha) * self.d_hat + self.alpha * d_meas
+            vel = -(tgt - self.prev_tgt * turn) / self.step_time
+            d_meas = self.m_total * acc - self.f_max * prev * turn
+            self.d_hat = (1.0 - self.alpha) * self.d_hat * turn + self.alpha * d_meas
         self.prev_tgt = tgt
-        force = self.kp * tgt - self.kd * vel - (self.d_hat if self.alpha > 0 else 0.0)
-        return _action(clip_disc(force / self.f_max))
+        return self.kp * tgt - self.kd * vel - self.d_hat
+
+    def act(self, obs, env=None):
+        return _action(clip_disc(self.force(obs) / self.f_max))
 
 
 class PDController(DOBController):

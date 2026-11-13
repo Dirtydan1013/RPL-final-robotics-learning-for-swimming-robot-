@@ -1,6 +1,6 @@
 # Companion Notes for the RPL Final Project Slides
 
-November 11, 2026. Read alongside `main.pdf` in this folder.
+Updated November 13, 2026. Read alongside `main.pdf` in this folder.
 
 ## The project in one paragraph
 
@@ -38,12 +38,12 @@ The three pictures at the bottom are the test of the idea. We train on the vorte
 
 This slide answers the instructor's questions about simulator, benchmark, training code and compute. The coloured tag on each row is its status.
 
-- **Simulator: done.** We wrote our own, because no existing one gives a robot surface-pressure sensors in a flow with vortices. It passes 12 physics checks and runs at about 3,000 steps per second on one CPU core.
+- **Simulator: done.** We wrote our own, because no existing one gives a robot surface-pressure sensors in a flow with vortices. It passes 12 physics checks and runs at about 2,400 steps per second on one CPU core.
 - **Benchmark: defined.** None exists for this setting, so the three flow types and three levels of "unseen" are our own test protocol.
 - **Pretraining code: to write.** A small recurrent network in PyTorch.
-- **Reinforcement learning: available.** Stable-Baselines3, an off-the-shelf library.
+- **Reinforcement learning: available.** Stable-Baselines3, an off-the-shelf library. It is installed and its PPO already runs on our simulator; nothing has been trained yet.
 - **Higher fidelity: stretch.** FreeFlow is a public GPU simulator for soft swimmers. We use it only if time allows.
-- **Compute: to confirm.** The simulator needs no GPU. Training the networks will use the lab GPU node.
+- **Compute: available.** The simulator needs no GPU. Training the networks will use the lab GPU node (one A100 and two V100 cards).
 
 ## Slide 4: resources, part 2
 
@@ -56,16 +56,19 @@ The five controllers, C0 to C4, are there so each comparison isolates one questi
 - **C3 against C0:** does predicting the push beat reacting to it afterwards?
 - **C3 against C2:** does separating the robot's own signal help, or is any pretrained model enough?
 - **C3 against C1:** does pretraining help at all?
-- **C4:** a controller that is told where the vortices are. It shows the best result possible.
+- **C4:** a planner that is told where the vortices are and tries out many thrust sequences on the true simulator before each move. It shows roughly the best result possible.
 
-The green box is our first task. If the flow is too gentle, every controller succeeds; if it is too strong, every one fails. We tune it until the simple controller (C0) struggles and the informed one (C4) copes.
+The green box reports our first task, which is done. If the flow is too gentle, every controller succeeds; if it is too strong, every one fails. We tuned the vortex strength until the simple controller (C0) struggles and the informed one (C4) copes. At the chosen setting C0 is swept away from its target in 15 of 64 test episodes, while C4 is never swept away in 16. C4 was run on fewer episodes because it is slow, so the exact rates will move, but the gap is clear.
+
+What goes wrong for C0 is specific. A strong vortex that reaches the robot can start circling it at close range. The robot then feels a sideways force larger than its thrusters can deliver and is carried off. C4 avoids this by timing its thrust as the vortex goes around, so the vortex passes. It rarely needs full thrust. The gap therefore comes from knowing what the water will do next, which is what our model is meant to supply.
 
 ## Where we are
 
-The simulator, its rendering, the proposal and the slides exist. No learning has been done yet: neither the prediction model nor any trained policy.
+Done: the simulator and its rendering, the test flows, the two hand-written controllers C0 and C4, the difficulty calibration, and the pretraining data (4,096 training episodes, plus 512 for each test level). No learning has been done yet: neither the prediction model nor any trained policy. The next step is the prediction model.
 
 Three things to be honest about if asked:
 
 - The simulator is simplified. It is two-dimensional, ignores viscosity, and the robot is a rigid cylinder, not a swimming body. We chose this so the physics could be checked exactly.
-- The robot in the demo videos is driven by a simple hand-written controller that uses information a real robot would not have. It is there to make the picture move, and is not a result.
+- The robot in the slide figures is driven by a simple hand-written controller that uses information a real robot would not have. It is there to make the picture move, and is not a result.
+- A vortex that circles the robot forever is a feature of our simplified model. In real water it would break up. The failures of C0 are therefore more extreme than in reality.
 - Using the same simulator for both stages cannot show that we save simulation cost. That claim waits for the FreeFlow stretch goal.

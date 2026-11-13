@@ -56,7 +56,8 @@ def _score(job):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--f-max", type=float, nargs="+", default=[1.5])
-    ap.add_argument("--strength", type=float, nargs="+", default=[1.0])
+    ap.add_argument("--strength", type=float, nargs="+", default=[1.5],
+                    help="multiple of the base circulation ranges in fsi_sim/benchmark.py")
     ap.add_argument("--noise-acc", type=float, nargs="+", default=[0.0])
     ap.add_argument("--noise-p", type=float, default=0.0)
     ap.add_argument("--n-sub", type=int, nargs="+", default=[5],

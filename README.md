@@ -17,10 +17,12 @@ Python 3.10 or newer. With [uv](https://docs.astral.sh/uv/):
 uv venv --python 3.12
 uv pip install -e ".[dev]"           # simulator, rendering, tests
 uv pip install -e ".[dev,learn]"     # adds PyTorch and Stable-Baselines3
-.venv/bin/python -m pytest           # 22 checks, a few seconds
+.venv/bin/python -m pytest           # 26 checks, under a minute
 ```
 
-Plain `python -m venv .venv` followed by `pip install -e ".[dev]"` works as well.
+Plain `python -m venv .venv` followed by `pip install -e ".[dev]"` works as well. PyTorch is
+taken from the CUDA 12.8 wheel index, because the GPU driver on our cluster does not support the
+newer default build (see the note in `pyproject.toml`).
 
 ## What is in the repository
 
@@ -33,17 +35,23 @@ Plain `python -m venv .venv` followed by `pip install -e ".[dev]"` works as well
 | `fsi_sim/sb3.py` | Adapter so Stable-Baselines3 can train on the batched environment |
 | `fsi_sim/controllers.py` | Hand-written controllers: C0 (reactive, onboard signals only) and C4 (planner that sees the true flow) |
 | `fsi_sim/benchmark.py` | Training and test flow suites (L1, L2, L3) and the shared evaluation routine |
+| `fsi_sim/data.py` | Reward-free trajectories for pretraining, and the layout of the dataset files |
 | `fsi_sim/render.py` | Figures and GIFs |
 | `scripts/demo.py` | Roll out a controller and save a GIF |
 | `scripts/calibrate.py` | Compare C0 and C4 over thrust limits and vortex strengths |
+| `scripts/make_dataset.py` | Write the pretraining set and the held-out sets to `data/` |
+| `runs/calibration/` | Results of the difficulty calibration |
 | `tests/` | Physics checks and environment checks |
 
 ## Try it
 
 ```bash
-.venv/bin/python scripts/demo.py --flow karman --controller c0 --out results/c0
+.venv/bin/python scripts/demo.py --controller c0 --strength 1.5 --out results/c0   # try c4 too
 .venv/bin/python scripts/calibrate.py --f-max 1.0 1.5 --strength 1 1.5 --workers 8
+.venv/bin/python scripts/make_dataset.py        # about 2 minutes on 16 cores, 175 MB in data/
 ```
+
+The datasets are not in git; regenerate them with the last command (same seeds, same data).
 
 Minimal use from Python:
 
@@ -65,5 +73,6 @@ its parts). They are for training targets and evaluation, never for the policy i
 
 ## Status
 
-See the "Where we are" section of the companion notes. In short: simulator, benchmark suites and
-the two bracketing controllers exist; no model has been trained yet.
+See the "Where we are" section of the companion notes. In short: simulator, benchmark suites,
+the two bracketing controllers, the difficulty calibration and the pretraining data exist; no
+model has been trained yet.

@@ -88,16 +88,39 @@ def test_same_episodes_for_every_controller():
 
 
 def test_observer_recovers_the_force_of_the_water():
-    """With no noise the onboard estimate equals the true vortex + drag force."""
+    """With no noise the onboard estimate equals the true vortex + drag force,
+    also while the body is being turned by a yaw command."""
+    rng = np.random.default_rng(0)
     env = make_env("L1", 4, seed=0, auto_reset=False)
     obs = env.reset()
     ctrl = DOBController(alpha=1.0)
     ctrl.reset(env)
     for _ in range(30):
-        obs, _, _, _, info = env.step(ctrl.act(obs, env))
+        action = ctrl.act(obs, env)
+        action[:, 2] = rng.uniform(-1, 1, 4)
+        obs, _, _, _, info = env.step(action)
     ctrl.act(obs, env)
     true_body = (info["F_vortex"] + info["F_drag"]) * np.exp(-1j * env.psi)
     np.testing.assert_allclose(ctrl.d_hat, true_body, atol=2e-5)
+
+
+def test_velocity_estimate_survives_yaw():
+    rng = np.random.default_rng(1)
+    env = make_env("L1", 4, seed=1, auto_reset=False)
+    obs = env.reset()
+    ctrl = DOBController(alpha=0.5)
+    ctrl.reset(env)
+    for _ in range(20):
+        action = ctrl.act(obs, env)
+        action[:, 2] = rng.uniform(-1, 1, 4)
+        before = env.pos_ground
+        obs, *_ = env.step(action)
+        mean_vel_body = (env.pos_ground - before) / env.step_time * np.exp(-1j * env.psi)
+        tgt = obs[:, 10] + 1j * obs[:, 11]
+        turn = np.exp(-1j * env.yaw_max * obs[:, 14] * env.step_time)
+        np.testing.assert_allclose(-(tgt - ctrl.prev_tgt * turn) / env.step_time, mean_vel_body,
+                                   atol=1e-5)
+        # (ctrl.prev_tgt is still last step's target here: act() has not been called yet)
 
 
 def test_controllers_hold_station_in_calm_water():
@@ -131,3 +154,52 @@ def test_planner_matches_reality_and_beats_drifting():
     drift = evaluate(ZeroController(), "L1", n_episodes=2, max_steps=40)
     plan = evaluate(MPCController(horizon=4, n_samples=8), "L1", n_episodes=2, max_steps=40)
     assert plan["rms"].mean() < 0.2 * drift["rms"].mean()
+
+
+def test_stable_baselines3_adapter():
+    pytest.importorskip("stable_baselines3")
+    from stable_baselines3 import PPO
+    from stable_baselines3.common.vec_env import VecMonitor
+    from fsi_sim.sb3 import SB3VecEnv
+    venv = VecMonitor(SB3VecEnv(make_env("train", 4, max_steps=8)))
+    obs = venv.reset()
+    assert obs.shape == (4, venv.observation_space.shape[0])
+    dones = np.zeros(4, dtype=bool)
+    for _ in range(8):
+        obs, rew, dones, infos = venv.step(np.zeros((4, 3), dtype=np.float32))
+    assert dones.all()
+    assert all("terminal_observation" in i and i["TimeLimit.truncated"] and "episode" in i
+               for i in infos)
+    PPO("MlpPolicy", venv, n_steps=8, batch_size=16, n_epochs=1, device="cpu").learn(64)
+
+
+def test_dataset_is_consistent_with_onboard_physics():
+    """The stored force label is what the robot can compute from its own IMU and
+    thrust, and the stored self-pressure is the vortex-free part of the reading."""
+    from fsi_sim.data import collect
+    d = collect("train", n_episodes=6, seed=0, max_steps=30)
+    E, T = d["action"].shape[:2]
+    assert d["obs"].shape == (E, T + 1, 15) and d["f_water"].shape == (E, T + 1, 2)
+    # the action stored at t is the "previous action" seen at t + 1
+    np.testing.assert_array_equal(d["obs"][:, 1:, 12:15], d["action"])
+    # Newton on board: f_water[t+1] = m * acc[t+1] - thrust[t], thrust turned into the new body frame
+    acc = d["obs"][:, 1:, 8] + 1j * d["obs"][:, 1:, 9]
+    thrust = d["f_max"] * (d["action"][..., 0] + 1j * d["action"][..., 1])
+    turn = np.exp(-1j * d["yaw_max"] * d["action"][..., 2] * d["step_time"])
+    f = d["mass_total"] * acc - thrust * turn
+    np.testing.assert_allclose(np.stack([f.real, f.imag], -1), d["f_water"][:, 1:], atol=2e-4)
+    # behaviour is varied: some episodes turn, some do not; thrust is not constant
+    yaw_used = np.abs(d["action"][..., 2]).max(1) > 0
+    assert d["action"][..., :2].std() > 0.05 and np.isfinite(d["obs"]).all()
+    big = collect("train", n_episodes=64, seed=1, max_steps=5)
+    yaw_used = np.abs(big["action"][..., 2]).max(1) > 0
+    assert 0.2 < yaw_used.mean() < 0.8
+
+
+def test_self_pressure_is_the_calm_water_reading():
+    env = BatchedFSIEnv(3, flows="calm", seed=0, auto_reset=False)
+    obs = env.reset()
+    rng = np.random.default_rng(0)
+    for _ in range(10):
+        obs, _, _, _, info = env.step(rng.uniform(-1, 1, (3, 3)))
+    np.testing.assert_allclose(info["p_self"], info["p_sensors"], atol=1e-9)

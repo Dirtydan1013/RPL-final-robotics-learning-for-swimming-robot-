@@ -11,11 +11,23 @@ Levels
 
 One episode lasts ``max_steps * dt * n_sub`` = 50 time units; every suite is
 sized so that vortices keep arriving for about that long.
+
+Difficulty
+----------
+``STRENGTH`` multiplies every circulation range below and ``ENV_DEFAULTS`` sets
+the thrust limit.  They were chosen with ``scripts/calibrate.py`` (results in
+``runs/calibration``): at strength 1.0 the reactive baseline C0 already holds
+station to 3 % of a body radius, so nothing could improve on it; at 1.5 it is
+swept away in roughly a quarter to a half of the episodes while the privileged
+planner C4 never is and uses the thrust limit only 5 % of the time.
 """
 from __future__ import annotations
 
+import inspect
+
 import numpy as np
 
+from .flows import FLOWS
 from .vec_env import BatchedFSIEnv
 
 KARMAN_TRAIN = dict(gamma=(1.5, 2.5), spacing=(3.5, 4.5))
@@ -34,30 +46,29 @@ SUITES = {
 SUITE_SEED = {"train": 0, "L1": 1_000_000, "L2": 2_000_000, "L3-gas": 3_000_000,
               "L3-dipoles": 4_000_000}
 
+STRENGTH = 1.5
 ENV_DEFAULTS = dict(task="station", dt=0.05, n_sub=5, max_steps=200, f_max=1.5)
 
 
-def scaled(flows, strength=1.0):
+def scaled(flows, strength=STRENGTH):
     """Multiply every circulation range in a suite by ``strength``."""
     out = []
     for name, kw in flows:
         kw = dict(kw)
         if name != "calm":
-            from .flows import FLOWS
-            import inspect
             g = kw.get("gamma", inspect.signature(FLOWS[name]).parameters["gamma"].default)
             kw["gamma"] = (g[0] * strength, g[1] * strength)
         out.append((name, kw))
     return out
 
 
-def make_env(suite, n_envs, seed=0, strength=1.0, **overrides):
+def make_env(suite, n_envs, seed=0, strength=STRENGTH, **overrides):
     kwargs = {**ENV_DEFAULTS, **overrides}
     return BatchedFSIEnv(n_envs, flows=scaled(SUITES[suite], strength),
                          seed=SUITE_SEED[suite] + seed, **kwargs)
 
 
-def evaluate(controller, suite="L1", n_episodes=32, seed=0, strength=1.0, lost_radius=3.0,
+def evaluate(controller, suite="L1", n_episodes=32, seed=0, strength=STRENGTH, lost_radius=3.0,
              return_traces=False, **overrides):
     """Run ``n_episodes`` synchronised episodes and return per-episode metrics.
 

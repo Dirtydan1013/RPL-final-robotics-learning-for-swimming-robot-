@@ -53,6 +53,8 @@ def _flow_specs(flows):
 
 
 class BatchedFSIEnv:
+    render_mode = None          # drawing is done through the single-environment wrapper
+
     def __init__(self, n_envs=1, flows="karman", task="station", n_sensors=8, dt=0.05, n_sub=5,
                  max_steps=200, f_max=1.5, yaw_max=1.0, p_ref=0.5, p_clip=20.0,
                  target_dist=(5.0, 8.0), success_radius=0.5, bound=14.0,
