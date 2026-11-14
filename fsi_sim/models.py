@@ -48,6 +48,29 @@ def load(path, device="cpu"):
     return out
 
 
+def sensors(d, spec="p8"):
+    """Surface-sensor channels selected by ``spec``, as a list of tensors ``(..., n)``.
+
+    ``spec`` joins tokens with ``+``: ``p<n>`` pressure at ``n`` points, ``dp<n>`` pressure
+    difference between neighbouring points (a pressure gradient along the surface), ``q<n>``
+    tangential flow velocity at ``n`` points.  ``p8`` alone is the standard observation; the
+    others need a dataset written with ``--sensing`` (fields ``p_hi``, ``q_hi``)."""
+    out = []
+    for tok in spec.split("+"):
+        name, n = tok.rstrip("0123456789"), int(tok[len(tok.rstrip("0123456789")):])
+        if name not in ("p", "dp", "q"):
+            raise ValueError(f"unknown sensor {tok!r}")
+        if name == "p" and n == N_SENSORS and "p_hi" not in d:
+            x = d["obs"][..., :N_SENSORS]
+        else:
+            hi = d["q_hi" if name == "q" else "p_hi"]
+            if hi.shape[-1] % n:
+                raise ValueError(f"{tok}: the dataset has {hi.shape[-1]} surface points")
+            x = hi[..., ::hi.shape[-1] // n]
+        out.append(torch.roll(x, -1, -1) - x if name == "dp" else x)
+    return out
+
+
 def onboard(d):
     """Signals every model may use: pressure (8), acceleration (2), last action (3)."""
     obs = d["obs"]
@@ -96,8 +119,12 @@ class SelfPressure(nn.Module):
 
 # ------------------------------------------------------------- force model
 class ForcePredictor(nn.Module):
-    def __init__(self, kind="blackbox", hidden=128, self_model=None):
+    def __init__(self, kind="blackbox", hidden=128, self_model=None, sensing="p8"):
         super().__init__()
+        if sensing != "p8" and kind != "blackbox":
+            raise ValueError("other sensor layouts are implemented for the black-box model only")
+        self.sensing = sensing
+        self.groups = [int(t[len(t.rstrip("0123456789")):]) for t in sensing.split("+")]
         if kind not in KINDS:
             raise ValueError(f"kind must be one of {KINDS}")
         if kind == "structured" and self_model is None:
@@ -113,7 +140,7 @@ class ForcePredictor(nn.Module):
             self.vel = nn.Linear(hidden, 2)                 # estimate of the velocity through the water
             self.log_drag = nn.Parameter(torch.zeros(()))   # drag coefficient, learned
             self.logvar = nn.Linear(hidden, 1)              # uncertainty of the flow part
-        n_in = 13 if kind in ("blackbox", "residual") else 15
+        n_in = sum(self.groups) + 5 if kind in ("blackbox", "residual") else 15
         self.register_buffer("in_scale", torch.ones(n_in))
         self.register_buffer("f_scale", torch.ones(()))
         self.enc = nn.GRU(n_in, hidden, batch_first=True)
@@ -125,7 +152,7 @@ class ForcePredictor(nn.Module):
     def features(self, d):
         p, acc, prev = onboard(d)
         if self.kind in ("blackbox", "residual"):
-            return torch.cat([p, acc, prev], -1)
+            return torch.cat([*sensors(d, self.sensing), acc, prev], -1)
         if self.kind == "oracle":
             return torch.cat([p - d["p_self"], acc, prev, d["vel_fluid"]], -1)
         p_self, u = self.self_model(acc, prev, p)
@@ -134,7 +161,10 @@ class ForcePredictor(nn.Module):
     def fit_scales(self, d):
         x = self.features(d)
         s = x.reshape(-1, x.shape[-1]).std(0)
-        s[:N_SENSORS] = s[:N_SENSORS].mean()          # one scale for all sensors
+        i = 0
+        for n in (self.groups if self.kind in ("blackbox", "residual") else [N_SENSORS]):
+            s[i:i + n] = s[i:i + n].mean()            # one scale for all sensors of a kind
+            i += n
         self.in_scale.copy_(s.clamp_min(1e-3))
         self.f_scale.copy_(d["f_water"].std())
 
@@ -191,7 +221,7 @@ def load_predictor(path, device="cpu"):
     """Rebuild a predictor saved by ``scripts/train_predictor.py`` (kinds without a
     separately fitted self-pressure module)."""
     ckpt = torch.load(path, map_location=device, weights_only=True)
-    model = ForcePredictor(ckpt["kind"], ckpt["hidden"])
+    model = ForcePredictor(ckpt["kind"], ckpt["hidden"], sensing=ckpt.get("sensing", "p8"))
     model.load_state_dict(ckpt["state"])
     return model.to(device).eval()
 

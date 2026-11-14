@@ -102,6 +102,24 @@ Three follow-up checks on the same episodes (3 seeds each). None of them changed
 - **Still unexplained:** on vortex pairs every learned policy holds position less precisely (error about 0.2) than the hand-written C0 (0.16), whatever we changed.
 - **Model-free policy with its own memory** (`C1-recurrent`: an LSTM trained from scratch by PPO together with the policy, nothing pretrained). With the same amount of training it is swept away in 2.9% of L1 episodes and 10.7% of L2 episodes, against 0.5% and 7.8% with the pretrained encoder. So pretraining still wins on streets, by a wide margin on L1 and a small one on L2. Trained three times longer it reaches 1.4% on L1 (the three seeds range from 0.4% to 2.3%, so it overlaps with the pretrained 0.4% to 0.8%) and stays at 10.4% on L2. Pretraining therefore mostly saves training on flows like the training ones, and keeps a small but consistent advantage on streets outside the training range.
 
+Sensing experiment (prediction only; table from `scripts/summarise_sensing.py`, runs in `runs/sensing/`). Two questions: does the predictor lack sensor information, and is its weak result on vortex pairs a failure to transfer or a limit of the flow itself? The same black-box model, 3 seeds each, was trained with different surface sensors, once on the usual varied flows (streets + random vortices) and once on vortex pairs themselves. Numbers are the force error at look-ahead 0.25 / 1 / 3 time units; "not sensing the flow" scores 0.78 / 0.73 / 0.77 on L1 and 0.97 / 0.98 / 1.00 on vortex pairs.
+
+| Sensors | L1, trained on varied flows | Vortex pairs, trained on varied flows | Vortex pairs, trained on vortex pairs |
+| --- | --- | --- | --- |
+| 8 pressure (standard) | 0.30 / 0.53 / 0.70 | 0.62 / 0.89 / 1.01 | 0.50 / 0.71 / 0.86 |
+| 8 pressure differences between neighbours | 0.30 / 0.54 / 0.70 | 0.61 / 0.88 / 1.00 | 0.51 / 0.71 / 0.86 |
+| 8 pressure + the 8 differences | 0.28 / 0.52 / 0.69 | 0.61 / 0.88 / 1.01 | 0.50 / 0.70 / 0.86 |
+| 16 pressure | 0.25 / 0.50 / 0.69 | 0.58 / 0.87 / 1.01 | 0.47 / 0.69 / 0.86 |
+| 32 pressure | 0.22 / 0.48 / 0.68 | 0.58 / 0.86 / 1.01 | 0.46 / 0.69 / 0.88 |
+| 8 pressure + 8 surface flow speed | 0.22 / 0.47 / 0.68 | 0.57 / 0.87 / 1.03 | 0.44 / 0.67 / 0.85 |
+| 32 pressure + 32 surface flow speed | 0.20 / 0.43 / 0.68 | 0.55 / 0.85 / 1.04 | 0.42 / 0.66 / 0.87 |
+
+- **Pressure differences between neighbouring sensors add nothing.** They are a rearrangement of the same 8 readings, so the model already had them. (In the navigation papers where flow gradients help, the swimmer is a point with a single velocity reading, so a gradient is new information. Our body already carries an array.)
+- **More sensors, or a second kind of sensor, help only at short look-ahead.** With 32 pressure and 32 flow-speed sensors the error falls by a third at 0.25 time units and by a fifth at 1 time unit, and is unchanged at 3 time units. What limits long look-ahead is not the number of surface sensors.
+- **Vortex pairs are harder to predict in themselves.** Even a model trained on vortex pairs only reaches 0.50 at the shortest look-ahead, against 0.30 for streets. Its error on its own training episodes is about the same (0.47), so this is not a lack of training data. It may be a limit of the model size or of what the surface readings contain. We have not separated the two.
+- **There is also a real transfer gap, and better sensing does not close it.** The model trained on varied flows gets about three quarters of the way from "not sensing the flow" to the vortex-pair ceiling at the shortest look-ahead, about a third at 1 time unit, and none at 3 time units. The gap to the ceiling is about 0.12 with the standard sensors and still 0.12 with the richest set.
+- The new datasets repeat the old ones with 32 recorded surface points. About 8% of the episodes differ in detail because they were generated on a different machine (rounding differences grow in a chaotic flow). The standard model retrained on them gives the same numbers as before.
+
 Things to be honest about if asked:
 
 - The simulator is simplified. It is two-dimensional, ignores viscosity, and the robot is a rigid cylinder, not a swimming body. We chose this so the physics could be checked exactly.

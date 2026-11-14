@@ -79,8 +79,13 @@ def _xy(z):
     return np.stack([z.real, z.imag], axis=-1).astype(np.float32)
 
 
-def collect(suite="train", n_episodes=64, seed=0, strength=STRENGTH, vortices=False, **overrides):
-    """Roll out :class:`ExplorationPolicy` for ``n_episodes`` synchronised episodes."""
+def collect(suite="train", n_episodes=64, seed=0, strength=STRENGTH, vortices=False, sensing=0,
+            **overrides):
+    """Roll out :class:`ExplorationPolicy` for ``n_episodes`` synchronised episodes.
+
+    ``sensing = n`` also records what ``n`` evenly spaced surface sensors would read:
+    ``p_hi`` (pressure) and ``q_hi`` (tangential flow velocity), each ``(E, T+1, n)``.  The
+    trajectories do not depend on it, so sensor layouts can be compared on the same episodes."""
     env = make_env(suite, n_episodes, seed=DATA_SEED + seed, strength=strength, auto_reset=False,
                    **overrides)
     policy = ExplorationPolicy(seed=DATA_SEED + seed)
@@ -90,6 +95,8 @@ def collect(suite="train", n_episodes=64, seed=0, strength=STRENGTH, vortices=Fa
     keys = ["obs", "f_water", "f_vortex", "f_drag", "p_self", "vel", "vel_fluid", "pos", "heading"]
     if vortices:
         keys.append("vortex_pos")
+    if sensing:
+        keys += ["p_hi", "q_hi"]
     rec = {k: [] for k in keys}
     actions = []
 
@@ -107,6 +114,10 @@ def collect(suite="train", n_episodes=64, seed=0, strength=STRENGTH, vortices=Fa
         rec["heading"].append(env.psi.astype(np.float32))
         if vortices:
             rec["vortex_pos"].append(_xy(info["vortex_ground"]))
+        if sensing:
+            p, q = env.surface_sensors(sensing)
+            rec["p_hi"].append(p.astype(np.float32))
+            rec["q_hi"].append(q.astype(np.float32))
 
     log(obs)
     for _ in range(T):

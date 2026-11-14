@@ -184,3 +184,21 @@ def test_self_pressure_equals_pressure_without_vortices():
     sim._refresh(np.array([0.4 - 0.9j]))
     th = np.linspace(0, 2 * np.pi, 16, endpoint=False)
     assert np.allclose(sim.self_pressure(th), sim.surface_pressure(th), atol=1e-10)
+
+
+def test_surface_slip_is_tangential_and_matches_the_cylinder_solution():
+    """Fluid velocity relative to the body on the surface: no normal component, and for a
+    body moving at U through still water the textbook value 2 |U| sin(theta - arg U)."""
+    sim = CylinderVortexSim(BodyParams())
+    rng = np.random.default_rng(0)
+    theta = np.linspace(0, 2 * np.pi, 24, endpoint=False)
+    z = 2.0 * np.exp(1j * rng.uniform(0, 2 * np.pi, (3, 5))) * rng.uniform(1.0, 3.0, (3, 5))
+    U = rng.normal(size=3) + 1j * rng.normal(size=3)
+    sim.reset(np.zeros(3, complex), U, z, rng.normal(size=(3, 5)))
+    e = np.exp(1j * theta)[None, :]
+    u_rel = sim.field(sim.p.a * e)[0] - sim.U[:, None]
+    assert np.abs((u_rel * np.conj(e)).real).max() < 1e-12
+    assert np.allclose(sim.surface_slip(theta), (u_rel * np.conj(1j * e)).real)
+    sim.reset(np.zeros(1, complex), np.array([0.7 * np.exp(0.4j)]), np.full((1, 1), 50.0 + 0j),
+              np.zeros((1, 1)))
+    assert np.allclose(sim.surface_slip(theta), 2 * 0.7 * np.sin(theta - 0.4))

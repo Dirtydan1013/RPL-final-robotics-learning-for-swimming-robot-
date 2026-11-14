@@ -210,6 +210,15 @@ class CylinderVortexSim:
         theta = np.broadcast_to(np.asarray(theta, dtype=float), (self.batch, np.shape(theta)[-1]))
         return self.field(self.p.a * np.exp(1j * theta))[1]
 
+    def surface_slip(self, theta):
+        """Tangential velocity of the fluid relative to the body at surface angles ``theta``
+        (counter-clockwise positive), shape ``(B, S)``: what a surface flow sensor responds
+        to (the normal component vanishes on the surface)."""
+        theta = np.broadcast_to(np.asarray(theta, dtype=float), (self.batch, np.shape(theta)[-1]))
+        e = np.exp(1j * theta)
+        u_rel = self.field(self.p.a * e)[0] - self.U[:, None]
+        return (u_rel * np.conj(1j * e)).real
+
     def self_pressure(self, theta):
         """Part of the surface pressure fixed by the body's own ``U`` and ``dU/dt``
         alone, i.e. what the sensors would read with no vortices present."""

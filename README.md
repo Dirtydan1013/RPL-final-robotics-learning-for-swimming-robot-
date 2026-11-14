@@ -44,11 +44,13 @@ cluster, and the CUDA 12.8 build does not run on its older GPUs (see the note in
 | `scripts/make_dataset.py` | Write the pretraining set and the held-out sets to `data/` |
 | `scripts/train_predictor.py` | Train one prediction model and score it on every test level |
 | `scripts/summarise_prediction.py`, `scripts/plot_prediction.py` | Table and figure of prediction error against look-ahead time |
+| `scripts/summarise_sensing.py` | Table of the sensing experiment: prediction error for other surface-sensor layouts |
 | `scripts/train_policy.py` | Train one station-keeping policy with PPO |
 | `scripts/evaluate_policies.py` | Score every trained policy and C0 on the same episodes of every test level |
 | `scripts/summarise_policies.py`, `scripts/plot_policies.py` | Table and figures of the controller comparison |
 | `runs/calibration/` | Results of the difficulty calibration |
 | `runs/predictor/` | Scores of every trained prediction model (the weights are not in git) |
+| `runs/sensing/` | Scores of the prediction models trained with other sensor layouts |
 | `runs/policy/` | Training curves and scores of every policy (the weights are not in git) |
 | `tests/` | Physics checks and environment checks |
 
@@ -108,3 +110,5 @@ See the "Where we are" section of the companion notes. In short: simulator, benc
 the two bracketing controllers, the difficulty calibration, the pretraining data, the prediction
 models and a first round of PPO policies exist. Policies on a pretrained encoder are swept away
 less often than policies without pretraining on vortex streets, but not on the other flow families.
+A sensing experiment on the predictor shows that more surface sensors help only at short look-ahead, and
+that vortex pairs are both harder to predict in themselves and not reached by transfer.

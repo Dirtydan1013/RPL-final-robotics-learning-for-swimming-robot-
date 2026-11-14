@@ -8,10 +8,13 @@ runs/*
 !runs/calibration/
 !runs/predictor/
 !runs/policy/
+!runs/sensing/
 runs/policy/**/policy.zip
 runs/policy/*.out
 runs/predictor/**/model.pt
 runs/predictor/*.out
+runs/sensing/**/model.pt
+runs/sensing/*.out
 runs/**/slurm-*.out
 data/
 # LaTeX build products

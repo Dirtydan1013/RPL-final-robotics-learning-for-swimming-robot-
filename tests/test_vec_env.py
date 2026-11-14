@@ -310,3 +310,26 @@ def test_recurrent_policy_keeps_one_memory_per_environment():
     ctrl.reset(make_env("train", 3, seed=5))
     last = np.stack([ctrl.act(o) for o in other])[-1]
     assert np.abs(last - together[-1]).max() > 1e-4
+
+
+def test_extra_surface_sensors_agree_with_the_observation():
+    """A dataset with 32 surface points: every fourth pressure is the standard observation,
+    the trajectories are unchanged, and the sensor layouts select what they say."""
+    torch = pytest.importorskip("torch")
+    from fsi_sim import models as M
+    from fsi_sim.data import collect
+    plain = collect("L3-dipoles", n_episodes=4, seed=2, max_steps=30)
+    rich = collect("L3-dipoles", n_episodes=4, seed=2, max_steps=30, sensing=32)
+    assert np.array_equal(plain["obs"], rich["obs"]) and rich["q_hi"].shape == (4, 31, 32)
+    assert np.allclose(rich["p_hi"][..., ::4], rich["obs"][..., :8], atol=1e-6)
+    d = {k: torch.as_tensor(v) for k, v in rich.items() if np.ndim(v) > 0}
+    p8, = M.sensors(d, "p8")
+    dp8, = M.sensors(d, "dp8")
+    assert torch.allclose(p8, d["obs"][..., :8], atol=1e-6)
+    assert torch.allclose(dp8[..., 0], p8[..., 1] - p8[..., 0]) and dp8.sum(-1).abs().max() < 1e-4
+    assert [x.shape[-1] for x in M.sensors(d, "p32+q16")] == [32, 16]
+    d.update({k: v for k, v in rich.items() if np.ndim(v) == 0})
+    model = M.ForcePredictor("blackbox", hidden=16, sensing="p16+q8")
+    model.fit_scales(d)
+    pred, target = model(d, 6, 10)
+    assert model.enc.input_size == 29 and pred.shape == target.shape

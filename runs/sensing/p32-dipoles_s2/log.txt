@@ -1,0 +1,17 @@
+p32-dipoles_s2: device cuda Tesla V100-PCIE-32GB, cuDNN off, torch 2.14.1+cu126
+  131,970 trainable parameters, 4096 training episodes
+  epoch   0  train loss 0.9516  L1 on-station force error h=1 0.666 h=12 0.813  (4 s)
+  epoch   5  train loss 0.6647  L1 on-station force error h=1 0.418 h=12 0.808  (23 s)
+  epoch  10  train loss 0.5881  L1 on-station force error h=1 0.376 h=12 0.797  (42 s)
+  epoch  15  train loss 0.5384  L1 on-station force error h=1 0.391 h=12 0.787  (61 s)
+  epoch  20  train loss 0.5161  L1 on-station force error h=1 0.391 h=12 0.778  (80 s)
+  epoch  25  train loss 0.4875  L1 on-station force error h=1 0.375 h=12 0.779  (99 s)
+  epoch  30  train loss 0.4699  L1 on-station force error h=1 0.366 h=12 0.777  (117 s)
+  epoch  35  train loss 0.4575  L1 on-station force error h=1 0.362 h=12 0.777  (137 s)
+  epoch  40  train loss 0.4490  L1 on-station force error h=1 0.360 h=12 0.781  (155 s)
+  epoch  45  train loss 0.4428  L1 on-station force error h=1 0.360 h=12 0.780  (174 s)
+  epoch  50  train loss 0.4394  L1 on-station force error h=1 0.359 h=12 0.781  (193 s)
+  epoch  55  train loss 0.4378  L1 on-station force error h=1 0.359 h=12 0.781  (212 s)
+  epoch  59  train loss 0.4374  L1 on-station force error h=1 0.359 h=12 0.781  (227 s)
+  final on-station force error (h=1 / h=12): train 0.43/0.81  L1 0.36/0.78  L2 0.33/0.91  L3-gas 0.31/0.56  L3-dipoles 0.46/0.87
+  final force error, all windows (h=1 / h=12): train 0.41/0.74  L1 0.28/0.75  L2 0.23/0.66  L3-gas 0.27/0.60  L3-dipoles 0.43/0.81

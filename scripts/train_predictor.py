@@ -119,6 +119,9 @@ def main():
                     help="use only the first n episodes of each training set")
     ap.add_argument("--train-sets", nargs="+", default=["train"],
                     help="dataset names to train on; several are joined")
+    ap.add_argument("--sensing", default="p8",
+                    help="surface sensors the model reads, e.g. p8, dp8, p32, p8+q8 (see "
+                         "fsi_sim.models.sensors); anything but p8 needs --data written with --sensing")
     ap.add_argument("--tag", default=None, help="name of the run instead of the model kind")
     ap.add_argument("--data", default="data")
     ap.add_argument("--out", default="runs/predictor")
@@ -182,7 +185,7 @@ def main():
     torch.manual_seed(args.seed)
     gen = torch.Generator().manual_seed(args.seed)
     calib = M.load(os.path.join(args.data, "calib.npz"), dev) if args.kind == "joint" else None
-    model = M.ForcePredictor(args.kind, args.hidden, self_model).to(dev)
+    model = M.ForcePredictor(args.kind, args.hidden, self_model, sensing=args.sensing).to(dev)
     with torch.no_grad():
         model.fit_scales(train)
     params = [p for p in model.parameters() if p.requires_grad]
@@ -237,7 +240,7 @@ def main():
         log(f"  learned drag coefficient {extra['drag_coefficient']:.3f} (simulator: 0.5)")
         log("  predicted / actual error at h=4, on station: " + "  ".join(
             f"{k} {v['predicted'][3]:.2f}/{v['actual'][3]:.2f}" for k, v in extra["uncertainty"].items()))
-    torch.save(dict(state=model.state_dict(), kind=args.kind, hidden=args.hidden),
+    torch.save(dict(state=model.state_dict(), kind=args.kind, hidden=args.hidden, sensing=args.sensing),
                os.path.join(out, "model.pt"))
     json.dump(dict(args=vars(args), results=results, history=history, seconds=time.time() - t0, **extra),
               open(os.path.join(out, "metrics.json"), "w"), indent=1)

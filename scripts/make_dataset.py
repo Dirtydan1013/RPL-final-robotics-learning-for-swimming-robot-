@@ -24,8 +24,8 @@ STANDARD = {"train": 4096, "L1": 512, "L2": 512, "L3-gas": 512, "L3-dipoles": 51
 
 
 def _chunk(job):
-    suite, seed, n, vortices = job
-    return collect(suite, n_episodes=n, seed=seed, vortices=vortices)
+    suite, seed, n, vortices, sensing = job
+    return collect(suite, n_episodes=n, seed=seed, vortices=vortices, sensing=sensing)
 
 
 def main():
@@ -34,6 +34,8 @@ def main():
     ap.add_argument("--episodes", type=int, default=None, help="episodes per suite (default: standard sizes)")
     ap.add_argument("--chunk", type=int, default=64, help="episodes simulated together")
     ap.add_argument("--vortices", action="store_true", help="also store vortex positions (large)")
+    ap.add_argument("--sensing", type=int, default=0,
+                    help="also store pressure and surface flow speed at this many surface points")
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--out", default="data")
     ap.add_argument("--name", default=None, help="file name suffix")
@@ -43,7 +45,7 @@ def main():
     with Pool(args.workers) as pool:
         for suite in args.suites:
             n = args.episodes or STANDARD.get(suite, 4096)
-            jobs = [(suite, i, min(args.chunk, n - i * args.chunk), args.vortices)
+            jobs = [(suite, i, min(args.chunk, n - i * args.chunk), args.vortices, args.sensing)
                     for i in range(-(-n // args.chunk))]
             t0 = time.time()
             data = concatenate(pool.map(_chunk, jobs, chunksize=1))

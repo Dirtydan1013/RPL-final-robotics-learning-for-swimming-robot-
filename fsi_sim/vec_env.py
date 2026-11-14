@@ -105,6 +105,15 @@ class BatchedFSIEnv:
         """Noise-free pressure at the sensors, shape ``(B, n_sensors)``."""
         return self.sim.surface_pressure(self.sensor_angles[None, :] + self.psi[:, None])
 
+    def surface_sensors(self, n):
+        """Readings at ``n`` evenly spaced points fixed to the body (the first one on the
+        heading): pressure in units of ``p_ref``, clipped like the observation, and the
+        tangential velocity of the water along the surface.  With ``n = n_sensors`` the
+        pressures are those of the observation (before noise and mean removal)."""
+        ang = np.linspace(0.0, 2 * np.pi, n, endpoint=False)[None, :] + self.psi[:, None]
+        p = np.clip(self.sim.surface_pressure(ang) / self.p_ref, -self.p_clip, self.p_clip)
+        return p, self.sim.surface_slip(ang)
+
     def _obs(self):
         p = self.sensor_pressure() / self.p_ref
         acc = self.sim.Udot * np.exp(-1j * self.psi)
