@@ -120,6 +120,22 @@ Sensing experiment (prediction only; table from `scripts/summarise_sensing.py`, 
 - **There is also a real transfer gap, and better sensing does not close it.** The model trained on varied flows gets about three quarters of the way from "not sensing the flow" to the vortex-pair ceiling at the shortest look-ahead, about a third at 1 time unit, and none at 3 time units. The gap to the ceiling is about 0.12 with the standard sensors and still 0.12 with the richest set.
 - The new datasets repeat the old ones with 32 recorded surface points. About 8% of the episodes differ in detail because they were generated on a different machine (rounding differences grow in a chaotic flow). The standard model retrained on them gives the same numbers as before.
 
+Control ceiling on vortex pairs (`runs/policy/*-dip_s*`, `runs/policy/evaluation_dipoles.json`). Until here no policy had been trained on vortex pairs, so we could not tell whether learned policies lose to C0 there because they fail to transfer or because nothing better than C0 can be learned. Three kinds of policy were trained on vortex pairs (3 seeds each, same training length as before) and scored on the same 256 vortex-pair test episodes:
+
+| On vortex pairs | Swept away | Position error while holding |
+| --- | --- | --- |
+| C0, hand-written reactive | 0% | 0.157 |
+| C2, diverse encoder, policy trained on the street (from above) | 0.8% | 0.218 |
+| Model-free with its own memory, trained on vortex pairs | 0.4% | 0.181 |
+| C2, diverse encoder (never saw vortex pairs), policy trained on vortex pairs | 0.1% | 0.137 |
+| C2, encoder pretrained on vortex pairs, policy trained on vortex pairs | 0.3% | 0.129 |
+
+- **The earlier gap was a failure to transfer, not a limit of learning.** Trained on vortex pairs, policies on a pretrained encoder hold position more precisely than C0 (0.13 to 0.14 against 0.157; all three seeds of both kinds are below C0). On the 16 episodes where the planner C4 was scored they reach 0.08 to 0.09, against 0.083 for C4 and 0.156 for C0.
+- **The encoder transfers, the policy does not.** An encoder that never saw vortex pairs is nearly as good a basis as one pretrained on them (0.137 against 0.129, the seeds overlap). What has to be trained on the new flow family is the small policy network on top.
+- **Pretraining matters here too.** With the same amount of training, the model-free policy with its own memory stays behind C0 (0.181).
+- **Transfer fails in the other direction as well.** Policies trained on vortex pairs are swept away in about 5% of L1 and 25% of L2 street episodes, against 0.4% and 8% for policies trained on the street.
+- Caveat: the learned policies are still swept away in 1 to 2 of 768 vortex-pair episodes, C0 in none of 256.
+
 Things to be honest about if asked:
 
 - The simulator is simplified. It is two-dimensional, ignores viscosity, and the robot is a rigid cylinder, not a swimming body. We chose this so the physics could be checked exactly.

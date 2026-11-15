@@ -112,3 +112,5 @@ models and a first round of PPO policies exist. Policies on a pretrained encoder
 less often than policies without pretraining on vortex streets, but not on the other flow families.
 A sensing experiment on the predictor shows that more surface sensors help only at short look-ahead, and
 that vortex pairs are both harder to predict in themselves and not reached by transfer.
+Policies trained on vortex pairs do beat C0 there, also on an encoder that never saw vortex pairs: the
+encoder transfers across flow families, the policy on top of it does not.

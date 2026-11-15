@@ -19,7 +19,8 @@ ORDER = ["C0", "C1", "C2-random", "C2-street", "C2-diverse",
          "C1-recurrent",                                                     # own LSTM, trained from scratch
          "C1-long", "C2-random-long", "C1-recurrent-long",                   # 10M steps instead of 3.3M
          "C1-mix", "C2-random-mix", "C2-street-mix", "C2-diverse-mix",       # policy trained on train-mix
-         "C1-fail", "C2-random-fail", "C2-street-fail", "C2-diverse-fail"]   # leaving the bound is a failure
+         "C1-fail", "C2-random-fail", "C2-street-fail", "C2-diverse-fail",   # leaving the bound is a failure
+         "C1-recurrent-dip", "C2-diverse-dip", "C2-dipoles-dip"]             # policy trained on vortex pairs
 LOST_RADIUS = 3.0
 
 
@@ -77,10 +78,10 @@ def main():
                         cell += " [" + fmt.format(v.min()).strip() + " to " + fmt.format(v.max()).strip() + "]"
                     cells.append(f"{cell:>22}")
                 sat = np.mean([r["saturated"] for r in runs])
-                print(f"  {name:>12} seeds={len(runs)} " + " ".join(cells) + f" {sat:16.1%}")
+                print(f"  {name:>16} seeds={len(runs)} " + " ".join(cells) + f" {sat:16.1%}")
             if n == 16 and level in c4:
                 m = c4[level]
-                print(f"  {'C4 (planner)':>12} seeds=1 {m['lost'][0]:>22.1%} {m['rms'][0]:>22.3f} "
+                print(f"  {'C4 (planner)':>16} seeds=1 {m['lost'][0]:>22.1%} {m['rms'][0]:>22.3f} "
                       f"{'':>22} {m['saturated'][0]:16.1%}")
 
 

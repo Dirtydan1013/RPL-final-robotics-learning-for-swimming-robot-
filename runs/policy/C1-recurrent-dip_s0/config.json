@@ -1,0 +1,16 @@
+{
+ "features": "recurrent",
+ "name": "C1-recurrent-dip",
+ "seed": 0,
+ "suite": "train-dipoles",
+ "steps": 3000000.0,
+ "envs": 256,
+ "rollout": 64,
+ "lr": 0.0003,
+ "gamma": 0.98,
+ "bound": 6.0,
+ "fail_penalty": 0.0,
+ "eval_every": 20,
+ "threads": 1,
+ "out": "runs/policy"
+}
