@@ -1,0 +1,2 @@
+baselines: device cpu , torch 2.14.1+cu126
+       persistence: ns-L1 0.22/1.19  ns-L2 0.20/0.89  ns-L3-gusts 0.14/0.75  ns-L3-flap 0.20/1.24  ns-L3-pairs 0.49/1.08

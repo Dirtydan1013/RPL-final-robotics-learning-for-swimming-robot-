@@ -174,8 +174,12 @@ def evaluate(controller, suite="L1", n_episodes=32, seed=0, strength=STRENGTH, l
         "saturated": (thrust > 0.999).mean(0),
         "lost": (dist.max(0) > lost_radius).astype(float),
     }
+    dead = getattr(env, "dead", None)
+    if dead is not None and dead.any():
+        # viscous flow: the solver blew up in these episodes (rare); they are left out
+        metrics = {k: v[~dead] for k, v in metrics.items()}
     if return_traces:
-        metrics["traces"] = {"dist": dist, "thrust": thrust, "f_water": f_water}
+        metrics["traces"] = {"dist": dist, "thrust": thrust, "f_water": f_water}     # every episode
     return metrics
 
 

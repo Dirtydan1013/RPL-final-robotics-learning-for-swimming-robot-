@@ -1,0 +1,17 @@
+ns-flap_s2: device cuda Tesla V100-PCIE-32GB, cuDNN off, torch 2.14.1+cu126
+  122,754 trainable parameters, 2048 training episodes
+  epoch   0  train loss 0.5596  ns-L1 on-station force error h=1 0.292 h=12 0.691  (3 s)
+  epoch   5  train loss 0.1521  ns-L1 on-station force error h=1 0.157 h=12 0.475  (12 s)
+  epoch  10  train loss 0.1016  ns-L1 on-station force error h=1 0.103 h=12 0.416  (21 s)
+  epoch  15  train loss 0.0798  ns-L1 on-station force error h=1 0.102 h=12 0.385  (31 s)
+  epoch  20  train loss 0.0679  ns-L1 on-station force error h=1 0.096 h=12 0.365  (40 s)
+  epoch  25  train loss 0.0616  ns-L1 on-station force error h=1 0.085 h=12 0.350  (50 s)
+  epoch  30  train loss 0.0583  ns-L1 on-station force error h=1 0.076 h=12 0.338  (59 s)
+  epoch  35  train loss 0.0560  ns-L1 on-station force error h=1 0.070 h=12 0.342  (69 s)
+  epoch  40  train loss 0.0540  ns-L1 on-station force error h=1 0.069 h=12 0.333  (78 s)
+  epoch  45  train loss 0.0529  ns-L1 on-station force error h=1 0.069 h=12 0.328  (88 s)
+  epoch  50  train loss 0.0521  ns-L1 on-station force error h=1 0.067 h=12 0.328  (97 s)
+  epoch  55  train loss 0.0517  ns-L1 on-station force error h=1 0.067 h=12 0.327  (107 s)
+  epoch  59  train loss 0.0517  ns-L1 on-station force error h=1 0.067 h=12 0.327  (114 s)
+  final on-station force error (h=1 / h=12): train 0.06/0.29  ns-L1 0.07/0.33  ns-L2 0.08/0.37  ns-L3-gusts 0.10/0.30  ns-L3-flap 0.06/0.30  ns-L3-pairs 0.47/0.81
+  final force error, all windows (h=1 / h=12): train 0.06/0.31  ns-L1 0.07/0.36  ns-L2 0.07/0.39  ns-L3-gusts 0.09/0.30  ns-L3-flap 0.06/0.33  ns-L3-pairs 0.47/0.80

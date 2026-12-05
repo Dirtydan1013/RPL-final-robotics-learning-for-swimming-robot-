@@ -1,0 +1,17 @@
+ns-all_s2: device cuda NVIDIA A100-PCIE-40GB, torch 2.14.1+cu126
+  122,754 trainable parameters, 12288 training episodes
+  epoch   0  train loss 0.2667  ns-L1 on-station force error h=1 0.162 h=12 0.477  (9 s)
+  epoch   5  train loss 0.0607  ns-L1 on-station force error h=1 0.066 h=12 0.283  (56 s)
+  epoch  10  train loss 0.0487  ns-L1 on-station force error h=1 0.058 h=12 0.235  (102 s)
+  epoch  15  train loss 0.0431  ns-L1 on-station force error h=1 0.050 h=12 0.211  (149 s)
+  epoch  20  train loss 0.0401  ns-L1 on-station force error h=1 0.051 h=12 0.200  (195 s)
+  epoch  25  train loss 0.0378  ns-L1 on-station force error h=1 0.047 h=12 0.189  (241 s)
+  epoch  30  train loss 0.0360  ns-L1 on-station force error h=1 0.045 h=12 0.180  (288 s)
+  epoch  35  train loss 0.0347  ns-L1 on-station force error h=1 0.044 h=12 0.173  (327 s)
+  epoch  40  train loss 0.0338  ns-L1 on-station force error h=1 0.043 h=12 0.173  (369 s)
+  epoch  45  train loss 0.0330  ns-L1 on-station force error h=1 0.042 h=12 0.166  (411 s)
+  epoch  50  train loss 0.0326  ns-L1 on-station force error h=1 0.041 h=12 0.165  (454 s)
+  epoch  55  train loss 0.0323  ns-L1 on-station force error h=1 0.041 h=12 0.163  (497 s)
+  epoch  59  train loss 0.0323  ns-L1 on-station force error h=1 0.041 h=12 0.163  (534 s)
+  final on-station force error (h=1 / h=12): train 0.08/0.23  ns-L1 0.04/0.16  ns-L2 0.05/0.31  ns-L3-gusts 0.04/0.22  ns-L3-flap 0.05/0.26  ns-L3-pairs 0.29/0.52
+  final force error, all windows (h=1 / h=12): train 0.08/0.23  ns-L1 0.04/0.18  ns-L2 0.05/0.33  ns-L3-gusts 0.04/0.23  ns-L3-flap 0.05/0.27  ns-L3-pairs 0.29/0.52

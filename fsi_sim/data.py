@@ -27,7 +27,8 @@ Privileged (for analysis and for the upper-bound models only)
     heading   (E, T+1)
     u_inf     (E, 2)           stream velocity, ground frame
     flow_id   (E,)             index into the suite's list of flows
-    valid     (E, T+1)         False from the moment the body is out of bounds.  In viscous flow
+    valid     (E, T+1)         False from the moment the body is out of bounds (or, rarely, the
+                               viscous solver blew up in that episode).  In viscous flow
                                the box ends not far beyond, and what the body meets there is
                                not part of the task; training and scores skip those steps.
     [vortex_pos (E, T+1, N, 2), gamma (E, N)]   only with ``vortices=True``
@@ -107,7 +108,7 @@ def collect(suite="train", n_episodes=64, seed=0, strength=STRENGTH, vortices=Fa
     def log(obs):
         nonlocal inside
         info = env.privileged()
-        inside = inside & (info["distance"] <= env.bound)
+        inside = inside & (info["distance"] <= env.bound) & ~getattr(env, "dead", False)
         rec["valid"].append(inside.copy())
         rot = np.exp(-1j * env.psi)
         rec["obs"].append(obs)

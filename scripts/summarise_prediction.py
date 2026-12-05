@@ -2,6 +2,8 @@
 times, mean over seeds (and the spread between seeds), for each level of unseen flow.
 
     python scripts/summarise_prediction.py            # reads runs/predictor
+    python scripts/summarise_prediction.py --runs runs/ns/predictor --levels ns-L1 ns-L2 ns-L3-gusts \
+        ns-L3-flap ns-L3-pairs --kinds ns-wake ns-diverse ns-gusts ns-flap ns-pairs ns-all     # viscous flow
 """
 import argparse
 import glob
@@ -22,18 +24,20 @@ def main():
     ap.add_argument("--subset", default="station", choices=["station", "all"])
     ap.add_argument("--metric", default="force", choices=["force", "drift"])
     ap.add_argument("--steps", type=int, nargs="+", default=[1, 2, 4, 8, 12])
+    ap.add_argument("--levels", nargs="+", default=LEVELS)
+    ap.add_argument("--kinds", nargs="+", default=KINDS, help="run names without the seed suffix")
     args = ap.parse_args()
 
     base = json.load(open(os.path.join(args.runs, "baselines", "metrics.json")))["results"]
-    rows = [(k, [base[k]]) for k in ("persistence", "no_vortex_physics")]
-    for kind in KINDS:
+    rows = [(k, [base[k]]) for k in ("persistence", "no_vortex_physics") if k in base]
+    for kind in args.kinds:
         files = sorted(glob.glob(os.path.join(args.runs, f"{kind}_s*", "metrics.json")))
         if files:
             rows.append((kind, [json.load(open(f))["results"] for f in files]))
     idx = [s - 1 for s in args.steps]
     print(f"{args.metric} error, windows: {args.subset}; look-ahead in time units "
           f"{[0.25 * s for s in args.steps]}; mean over seeds (max - min)")
-    for level in LEVELS:
+    for level in args.levels:
         print(f"\n{level}")
         for name, runs in rows:
             y = np.array([r[level][args.subset][args.metric] for r in runs])[:, idx]

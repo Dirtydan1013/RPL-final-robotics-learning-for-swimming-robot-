@@ -1,0 +1,17 @@
+ns-pairs_s1: device cuda NVIDIA GeForce GTX 1080 Ti, cuDNN off, torch 2.14.1+cu126
+  122,754 trainable parameters, 2048 training episodes
+  epoch   0  train loss 0.4927  ns-L1 on-station force error h=1 0.450 h=12 0.754  (4 s)
+  epoch   5  train loss 0.1828  ns-L1 on-station force error h=1 0.101 h=12 0.579  (13 s)
+  epoch  10  train loss 0.1729  ns-L1 on-station force error h=1 0.157 h=12 0.568  (22 s)
+  epoch  15  train loss 0.1664  ns-L1 on-station force error h=1 0.129 h=12 0.558  (31 s)
+  epoch  20  train loss 0.1620  ns-L1 on-station force error h=1 0.111 h=12 0.544  (41 s)
+  epoch  25  train loss 0.1585  ns-L1 on-station force error h=1 0.113 h=12 0.533  (50 s)
+  epoch  30  train loss 0.1560  ns-L1 on-station force error h=1 0.116 h=12 0.528  (59 s)
+  epoch  35  train loss 0.1548  ns-L1 on-station force error h=1 0.114 h=12 0.522  (69 s)
+  epoch  40  train loss 0.1530  ns-L1 on-station force error h=1 0.115 h=12 0.521  (78 s)
+  epoch  45  train loss 0.1521  ns-L1 on-station force error h=1 0.115 h=12 0.520  (87 s)
+  epoch  50  train loss 0.1517  ns-L1 on-station force error h=1 0.112 h=12 0.520  (97 s)
+  epoch  55  train loss 0.1514  ns-L1 on-station force error h=1 0.114 h=12 0.520  (106 s)
+  epoch  59  train loss 0.1515  ns-L1 on-station force error h=1 0.114 h=12 0.519  (114 s)
+  final on-station force error (h=1 / h=12): train 0.21/0.51  ns-L1 0.11/0.52  ns-L2 0.10/0.46  ns-L3-gusts 0.09/0.34  ns-L3-flap 0.10/0.43  ns-L3-pairs 0.22/0.52
+  final force error, all windows (h=1 / h=12): train 0.22/0.51  ns-L1 0.12/0.57  ns-L2 0.11/0.55  ns-L3-gusts 0.09/0.36  ns-L3-flap 0.10/0.49  ns-L3-pairs 0.22/0.52

@@ -176,6 +176,7 @@ class NSFSIEnv:
                                                      rho=s.rho), U=np.zeros(n_envs, complex))
         self.mass_total = self.sim.p.mass + self.sim.p.added_mass
         self.blown = 0                                      # copies restarted because the solver blew up
+        self.dead = np.zeros(n_envs, dtype=bool)            # without auto_reset: copies lost to a blow-up
         self._started = False
 
     # ---------------------------------------------------------------- helpers
@@ -322,6 +323,7 @@ class NSFSIEnv:
         self.flow_id = np.zeros(B, dtype=int)
         self.prev_action = np.zeros((B, 3), dtype=np.float32)
         self.acc, self.F_thrust = np.zeros(B, complex), np.zeros(B, complex)
+        self.dead[:] = False
         self.reset_envs(np.arange(B))
         self._started = True
         return self._obs()
@@ -331,6 +333,8 @@ class NSFSIEnv:
         if not self._started:
             raise RuntimeError("call reset() before step()")
         s = self.sim_ns
+        if self.dead.any():
+            actions = np.where(self.dead[:, None], 0.0, np.asarray(actions, dtype=np.float32).reshape(-1, 3))
         actions = np.clip(np.asarray(actions, dtype=np.float32).reshape(self.n_envs, 3), -1.0, 1.0)
         a_xy = clip_disc(actions[:, 0] + 1j * actions[:, 1])
         self.F_thrust = self.f_max * a_xy * np.exp(1j * self.psi)          # fixed in the ground frame over the step
@@ -345,12 +349,15 @@ class NSFSIEnv:
             # the water somewhere moved faster than the time step can carry.  Rare; the copy is
             # restarted and its episode counted as cut short.
             self.blown += int(blown.sum())
-            if not self.auto_reset:
-                raise FloatingPointError(f"the flow solver blew up in {blown.sum()} copies")
             rows = np.flatnonzero(blown)
             self.reset_envs(rows)
             s.U[torch.as_tensor(rows, device=self.dev)] = 0.0
             U0[torch.as_tensor(rows, device=self.dev)] = 0.0
+            if not self.auto_reset:
+                # nobody restarts it: the copy sits out the rest of the run, held in a fresh
+                # flow, and is marked ``dead`` so that data and scores can leave it out
+                s.held[torch.as_tensor(rows, device=self.dev)] = True
+                self.dead[rows] = True
         self.acc = self._np(s.U - U0) / self.step_time
         self.sim.U = self.vel_ground - self.u_inf
         self.t = self.t + self.step_time
