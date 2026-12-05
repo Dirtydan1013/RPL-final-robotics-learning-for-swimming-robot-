@@ -5,9 +5,9 @@ sensors on its surface and an accelerometer. We train a model on that history to
 force the water is about to apply, test whether it still works in kinds of flow it never saw, and
 use it to learn station keeping.
 
-- Plan and motivation: [proposal.md](proposal.md)
-- Slides and notes for them: [beamer/rpl/main.pdf](beamer/rpl/main.pdf),
+- Ideas behind the project and results so far:
   [beamer/rpl/companion_notes.md](beamer/rpl/companion_notes.md)
+- The proposal and the slides are kept outside this repository for now.
 
 ## Setup
 
