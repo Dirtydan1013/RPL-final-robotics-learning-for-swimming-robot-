@@ -57,11 +57,14 @@ SUITES = {
 # vortex pairs can be predicted at all by a model that has seen them
 SUITES["train-dipoles"] = SUITES["L3-dipoles"]
 SUITES["train-mix"] = SUITES["train"] * 4 + SUITES["train-gas-speeds"]
+# every family at once, a third of the episodes each: street, random vortices, vortex pairs
+SUITES["train-all"] = SUITES["train-mix"] + SUITES["train-dipoles"] * 4
 
 # seeds are disjoint between suites so that L1 never repeats a training episode
 SUITE_SEED = {"train": 0, "L1": 1_000_000, "L2": 2_000_000, "L3-gas": 3_000_000,
               "L3-dipoles": 4_000_000, "calib": 5_000_000, "train-gas": 6_000_000,
-              "train-gas-speeds": 7_000_000, "train-mix": 8_000_000, "train-dipoles": 9_000_000}
+              "train-gas-speeds": 7_000_000, "train-mix": 8_000_000, "train-dipoles": 9_000_000,
+              "train-all": 10_000_000}
 
 STRENGTH = 1.5
 ENV_DEFAULTS = dict(task="station", dt=0.05, n_sub=5, max_steps=200, f_max=1.5)
