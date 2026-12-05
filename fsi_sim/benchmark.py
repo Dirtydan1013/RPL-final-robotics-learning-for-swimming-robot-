@@ -67,17 +67,24 @@ NS_SUITES = {
     "ns-train": [("wake", {})],
     "ns-L1": [("wake", {})],
     "ns-L2": [("wake", dict(radius=(0.8, 1.0))),                          # larger obstacle
-              ("wake", dict(radius=(0.25, 0.35))),                        # smaller obstacle
-              ("wake", dict(u_inf=1.25))],                                # faster stream
+              ("wake", dict(radius=(0.25, 0.35)))],                       # smaller obstacle
     "ns-L3-gusts": [("gusts", {})],
+    "ns-L3-flap": [("flap", {})],
     "ns-L3-pairs": [("pairs", {})],
-    "ns-calib": [("calm", dict(u_inf=u)) for u in (0.0, 0.5, 1.0)],
-    "ns-train-gusts": [("gusts", dict(u_inf=u)) for u in (0.5, 0.75, 1.0)],
+    "ns-calib": [("calm", dict(u_inf=u)) for u in (0.0, 0.5, 0.9)],
+    "ns-train-gusts": [("gusts", dict(u_inf=u)) for u in (0.5, 0.7, 0.9)],
+    "ns-train-flap": [("flap", {})],
     "ns-train-pairs": [("pairs", {})],
 }
 NS_SUITES["ns-train-diverse"] = NS_SUITES["ns-train"] * 3 + NS_SUITES["ns-train-gusts"]
-NS_SUITES["ns-train-all"] = NS_SUITES["ns-train-diverse"] + NS_SUITES["ns-train-pairs"] * 3
-NS_ENV_DEFAULTS = dict(max_steps=200, f_max=1.5)
+NS_SUITES["ns-train-all"] = (NS_SUITES["ns-train-diverse"] + NS_SUITES["ns-train-flap"] * 3
+                             + NS_SUITES["ns-train-pairs"] * 3)
+# Difficulty, from ``scripts/calibrate_ns.py`` (results in ``runs/ns``).  With the thrust limit
+# of the point-vortex benchmark (1.5) the reactive baseline C0 holds station to 0.02 in every
+# viscous flow and nothing could improve on it.  At 1.1 the mean drag in a stream (about 0.9)
+# leaves little to spare: the best C0 errs by 0.15 in the wake, a planner that is told the
+# coming force by 0.06.  Still water has no mean drag and stays easy for every controller.
+NS_ENV_DEFAULTS = dict(max_steps=200, f_max=1.1)
 NS_BANK_SIZE = {"train": (128, 4), "test": (64, 4)}       # (draws of the flow settings, snapshots of each)
 BANK_DIR = "data/ns_bank"
 _banks = {}
@@ -123,7 +130,8 @@ def make_env(suite, n_envs, seed=0, strength=STRENGTH, **overrides):
     if suite in NS_SUITES:
         from .ns_env import NSFSIEnv
         bank = overrides.pop("bank", None) or ns_bank(suite)
-        return NSFSIEnv(n_envs, NS_SUITES[suite], bank=bank, seed=SUITE_SEED[suite] + seed,
+        flows = overrides.pop("flows", None) or NS_SUITES[suite]        # other settings on the same snapshots
+        return NSFSIEnv(n_envs, flows, bank=bank, seed=SUITE_SEED[suite] + seed,
                         **{**NS_ENV_DEFAULTS, **overrides})
     kwargs = {**ENV_DEFAULTS, **overrides}
     return BatchedFSIEnv(n_envs, flows=scaled(SUITES[suite], strength),

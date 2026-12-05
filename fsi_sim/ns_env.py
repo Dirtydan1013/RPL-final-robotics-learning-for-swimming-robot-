@@ -13,8 +13,10 @@ recycles the flow far downstream.
 
 Flow families (``FAMILIES``)
     wake    one fixed cylinder upstream of the target sheds a vortex street onto the robot
+    flap    that cylinder swings across the stream and sheds at the pace it is moved
     gusts   no obstacle; jets upstream push fluid sideways at random times, and the vortex
-            pairs they form are carried past the robot by the stream
+            pairs they form are carried past the robot by the stream (a little slower than
+            the stream of ``wake``, so that the mean drag on the robot is about the same)
     pairs   still water; jets around the robot fire vortex pairs at it from random directions
     calm    a stream (or still water) and nothing else
 
@@ -28,8 +30,8 @@ Differences from the point-vortex environment, all forced by the physics
     * turning the robot turns its sensors and thrusters but does not spin the water;
     * ``f_water`` is defined as it is computed on board, ``(mass + nominal added mass) *
       acceleration - thrust``; there is no split into a vortex part and a drag part;
-    * the episode ends when the robot is ``bound`` (default 3.5) from the target, because the
-      obstacles and the fringe are not far beyond.
+    * the episode ends when the robot is ``BOUND`` = 3 from the target (the distance at which
+      it counts as swept away), because the obstacles and the fringe are not far beyond.
 """
 from __future__ import annotations
 
@@ -43,8 +45,10 @@ import torch
 from .ns import PenalisedNS
 from .vec_env import clip_disc
 
-TARGET_X = 9.0            # distance of the target from the inflow edge of the box
+TARGET_X = 9.5            # distance of the target from the inflow edge of the box
+BOUND = 3.0               # the robot is lost beyond this distance; obstacles and fringe start further out
 N_OBSTACLES, N_JETS = 1, 16
+SETUP = ("u_inf", "still", "obs_c", "obs_r", "obs_amp", "obs_w", "obs_ph")      # what is fixed for an episode
 JET_SIZE = 0.6            # radius of the patch of fluid a jet pushes
 
 
@@ -57,17 +61,30 @@ def _no_jets(rng, k, t0, t1):
     return None
 
 
-def wake(rng, k, radius=(0.4, 0.7), dist=(4.0, 6.0), offset=(-0.8, 0.8), u_inf=1.0):
+def wake(rng, k, radius=(0.4, 0.7), dist=(4.5, 6.5), offset=(-0.8, 0.8), u_inf=1.0):
     """One fixed cylinder ``dist`` upstream of the target, ``offset`` to the side."""
     c = np.zeros((k, N_OBSTACLES, 2))
     r = np.zeros((k, N_OBSTACLES))
     c[:, 0, 0], c[:, 0, 1], r[:, 0] = -_uniform(rng, dist, k), _uniform(rng, offset, k), _uniform(rng, radius, k)
-    return dict(u_inf=np.full(k, u_inf), still=np.zeros(k, bool), obs_c=c, obs_r=r)
+    zero = np.zeros((k, N_OBSTACLES))
+    return dict(u_inf=np.full(k, u_inf), still=np.zeros(k, bool), obs_c=c, obs_r=r,
+                obs_amp=zero, obs_w=zero.copy(), obs_ph=zero.copy())
 
 
-def calm(rng, k, u_inf=1.0):
-    return dict(u_inf=np.full(k, u_inf), still=np.full(k, u_inf == 0.0),
-                obs_c=np.zeros((k, N_OBSTACLES, 2)), obs_r=np.zeros((k, N_OBSTACLES)))
+def flap(rng, k, period=(3.0, 8.0), speed=(0.3, 0.8), **kw):
+    """The cylinder of :func:`wake`, swinging across the stream: ``period`` of the swing and
+    its largest ``speed``.  It sheds at the pace it is moved, not at its own."""
+    out = wake(rng, k, **kw)
+    out["obs_w"][:, 0] = 2 * math.pi / _uniform(rng, period, k)
+    out["obs_amp"][:, 0] = _uniform(rng, speed, k) / out["obs_w"][:, 0]
+    out["obs_ph"][:, 0] = rng.uniform(0, 2 * math.pi, k)
+    return out
+
+
+def calm(rng, k, u_inf=0.9):
+    zero = np.zeros((k, N_OBSTACLES))
+    return dict(u_inf=np.full(k, u_inf), still=np.full(k, u_inf == 0.0), obs_c=np.zeros((k, N_OBSTACLES, 2)),
+                obs_r=zero, obs_amp=zero.copy(), obs_w=zero.copy(), obs_ph=zero.copy())
 
 
 def _schedule(rng, k, t0, t1, every, dur):
@@ -78,7 +95,7 @@ def _schedule(rng, k, t0, t1, every, dur):
     return np.where(t < t1, t, -1e9)
 
 
-def gust_jets(rng, k, t0, t1, every=3.0, impulse=(1.2, 3.0), ahead=(3.0, 7.0), side=(-2.5, 2.5),
+def gust_jets(rng, k, t0, t1, every=2.0, impulse=(2.5, 5.0), ahead=(3.0, 7.0), side=(-2.5, 2.5),
               tilt=0.6, dur=0.6, size=JET_SIZE):
     """Jets upstream of the target that push across the stream (``tilt``: spread of their
     direction around the cross-stream axis, radians)."""
@@ -88,7 +105,7 @@ def gust_jets(rng, k, t0, t1, every=3.0, impulse=(1.2, 3.0), ahead=(3.0, 7.0), s
     return _jets(rng, c, ang, impulse, dur, size, _schedule(rng, k, t0, t1, every, dur))
 
 
-def pair_jets(rng, k, t0, t1, every=6.0, impulse=(2.0, 4.0), dist=(3.0, 4.2), aim=0.4, dur=0.6, size=JET_SIZE):
+def pair_jets(rng, k, t0, t1, every=4.0, impulse=(8.0, 14.0), dist=(3.0, 4.2), aim=0.25, dur=0.6, size=0.9):
     """Jets on a ring around the target that fire at it (``aim``: spread of their aim, radians)."""
     shape = (k, N_JETS)
     where = rng.uniform(-math.pi, math.pi, shape)
@@ -102,10 +119,10 @@ def _jets(rng, c, ang, impulse, dur, size, t0):
     # gives the fluid the impulse  f * (2 pi size^2) * dur / 2
     f = rng.uniform(*impulse, ang.shape) / (math.pi * size ** 2 * dur)
     return dict(jet_c=c, jet_f=f[..., None] * np.stack([np.cos(ang), np.sin(ang)], -1), jet_t0=t0,
-                jet_dur=np.full(ang.shape, dur))
+                jet_dur=np.full(ang.shape, dur), jet_s=np.full(ang.shape, size))
 
 
-def gusts(rng, k, u_inf=1.0):
+def gusts(rng, k, u_inf=0.9):
     return calm(rng, k, u_inf)
 
 
@@ -114,12 +131,15 @@ def pairs(rng, k):
 
 
 # name -> (what is fixed for an episode, the jets fired during it)
-FAMILIES = {"wake": (wake, _no_jets), "calm": (calm, _no_jets), "gusts": (gusts, gust_jets),
+FAMILIES = {"wake": (wake, _no_jets), "flap": (flap, _no_jets), "calm": (calm, _no_jets), "gusts": (gusts, gust_jets),
             "pairs": (pairs, pair_jets)}
 
 
 def _split(kwargs, fn):
+    """The entries of ``kwargs`` that ``fn`` takes (a flow's settings go to two functions)."""
     names = fn.__code__.co_varnames[:fn.__code__.co_argcount]
+    if fn is flap:
+        names += wake.__code__.co_varnames[:wake.__code__.co_argcount]
     return {k: v for k, v in kwargs.items() if k in names}
 
 
@@ -127,8 +147,8 @@ def _split(kwargs, fn):
 class NSFSIEnv:
     render_mode = None
 
-    def __init__(self, n_envs=1, flows="wake", bank=None, n_sensors=8, n_sub=12, max_steps=200, f_max=1.5,
-                 yaw_max=1.0, p_ref=0.5, p_clip=20.0, bound=3.5, fail_penalty=0.0, random_heading=True,
+    def __init__(self, n_envs=1, flows="wake", bank=None, n_sensors=8, n_sub=16, max_steps=200, f_max=1.5,
+                 yaw_max=1.0, p_ref=0.5, p_clip=20.0, bound=BOUND, fail_penalty=0.0, random_heading=True,
                  standoff=2.0, seed=None, auto_reset=True, device=None, **solver):
         """``flows``: a family name, ``(name, kwargs)`` or a list of those.  ``bank``: the
         snapshots episodes start from, as returned by :func:`build_bank` (``None``: uniform
@@ -137,14 +157,14 @@ class NSFSIEnv:
             flows = [flows]
         self.flow_specs = [(f, {}) if isinstance(f, str) else (f[0], dict(f[1])) for f in flows]
         device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        solver = {"dt": 0.25 / n_sub, "jet_size": JET_SIZE, **solver}       # a control step is 0.25 time units
+        solver = {"dt": 0.25 / n_sub, **solver}                             # a control step is 0.25 time units
         self.sim_ns = PenalisedNS(n_envs, n_obstacles=N_OBSTACLES, n_jets=N_JETS, device=device, **solver)
         s = self.sim_ns
         self.dev = s.dev
         self.n_envs, self.task, self.n_sensors, self.n_sub, self.max_steps = n_envs, "station", n_sensors, n_sub, max_steps
         self.dt = s.dt
         self.f_max, self.yaw_max, self.p_ref, self.p_clip = f_max, yaw_max, p_ref, p_clip
-        self.bound, self.fail_penalty = min(bound, 3.5), fail_penalty
+        self.bound, self.fail_penalty = min(bound, BOUND), fail_penalty
         self.random_heading, self.auto_reset, self.standoff = random_heading, auto_reset, standoff
         self.sensor_angles = np.linspace(0.0, 2 * np.pi, n_sensors, endpoint=False)
         self.n_obs, self.n_act = n_sensors + 2 + 2 + 3, 3
@@ -155,6 +175,7 @@ class NSFSIEnv:
         self.sim = SimpleNamespace(p=SimpleNamespace(a=s.a, mass=s.mass, added_mass=s.rho * math.pi * s.a ** 2,
                                                      rho=s.rho), U=np.zeros(n_envs, complex))
         self.mass_total = self.sim.p.mass + self.sim.p.added_mass
+        self.blown = 0                                      # copies restarted because the solver blew up
         self._started = False
 
     # ---------------------------------------------------------------- helpers
@@ -228,11 +249,12 @@ class NSFSIEnv:
         put(s.obs_c, setup["obs_c"] + self.origin.cpu().numpy())
         put(s.obs_r, setup["obs_r"])
         for name in ("obs_amp", "obs_w", "obs_ph"):
-            put(getattr(s, name), setup.get(name, np.zeros_like(setup["obs_r"])))
+            put(getattr(s, name), setup[name])
         put(s.jet_t0, jets["jet_t0"])
         put(s.jet_c, jets["jet_c"] + self.origin.cpu().numpy())
         put(s.jet_f, jets["jet_f"])
         put(s.jet_dur, jets["jet_dur"])
+        put(s.jet_s, jets["jet_s"])
         s._static = None
 
     def draw(self, k, flow_id=None):
@@ -255,7 +277,8 @@ class NSFSIEnv:
         ``t0 + duration``."""
         k = len(flow_id)
         jets = dict(jet_c=np.zeros((k, N_JETS, 2)), jet_f=np.zeros((k, N_JETS, 2)),
-                    jet_t0=np.full((k, N_JETS), -1e9), jet_dur=np.ones((k, N_JETS)))
+                    jet_t0=np.full((k, N_JETS), -1e9), jet_dur=np.ones((k, N_JETS)),
+                    jet_s=np.full((k, N_JETS), JET_SIZE))
         for i, (name, kw) in enumerate(self.flow_specs):
             m = np.flatnonzero(flow_id == i)
             fn = FAMILIES[name][1]
@@ -281,7 +304,7 @@ class NSFSIEnv:
             j = torch.as_tensor(self.rng.integers(len(self.bank["t"]), size=k))
             jn = j.numpy()
             flow_id, t0 = self.bank["flow_id"][jn], self.bank["t"][jn]
-            setup = {key: self.bank[key][jn] for key in ("u_inf", "still", "obs_c", "obs_r")}
+            setup = {key: self.bank[key][jn] for key in SETUP}
             s.load(rows, self.bank["u"][j], self.bank["f_pen"][j], torch.as_tensor(t0))
         self.configure(rows, flow_id, setup, self.draw_jets(flow_id, t0, self.max_steps * self.step_time))
         s.c[rows], s.U[rows], s.held[rows] = self.origin, 0.0, False
@@ -317,8 +340,17 @@ class NSFSIEnv:
         for _ in range(self.n_sub):
             s.step(thrust)
         self._p = None
-        if not bool(torch.isfinite(s.U).all()):
-            raise FloatingPointError("the flow solver blew up (speed beyond what the time step can carry)")
+        blown = ~torch.isfinite(s.U).all(1).cpu().numpy()
+        if blown.any():
+            # the water somewhere moved faster than the time step can carry.  Rare; the copy is
+            # restarted and its episode counted as cut short.
+            self.blown += int(blown.sum())
+            if not self.auto_reset:
+                raise FloatingPointError(f"the flow solver blew up in {blown.sum()} copies")
+            rows = np.flatnonzero(blown)
+            self.reset_envs(rows)
+            s.U[torch.as_tensor(rows, device=self.dev)] = 0.0
+            U0[torch.as_tensor(rows, device=self.dev)] = 0.0
         self.acc = self._np(s.U - U0) / self.step_time
         self.sim.U = self.vel_ground - self.u_inf
         self.t = self.t + self.step_time
@@ -336,15 +368,22 @@ class NSFSIEnv:
             truncated = (self.steps >= self.max_steps) & ~terminated
         else:
             truncated = (self.steps >= self.max_steps) | out
+        if out.any() and not self.auto_reset:
+            # nobody restarts it: park the body where it is (a fixed cylinder from here on), so
+            # that it does not wander into the obstacle or the fringe.  It stays out of bounds.
+            rows = torch.as_tensor(np.flatnonzero(out), device=self.dev)
+            s.U[rows], s.held[rows] = 0.0, True
         info = self.privileged()
         info["is_success"] = d < 0.5
         info["out_of_bounds"] = out
         obs = self._obs()
-        done = terminated | truncated
-        if self.auto_reset and done.any():
-            info["final_obs"] = obs.copy()
-            self.reset_envs(np.flatnonzero(done))
-            obs = self._obs()
+        truncated = truncated | blown
+        done = (terminated | truncated) & ~blown           # blown copies have been restarted already
+        if self.auto_reset and (done.any() or blown.any()):
+            info["final_obs"] = obs.copy()                 # for blown copies: the restarted state
+            if done.any():
+                self.reset_envs(np.flatnonzero(done))
+                obs = self._obs()
         return obs, reward.astype(np.float32), terminated, truncated, info
 
 
@@ -361,7 +400,7 @@ def build_bank(flows, n_flows=64, n_phases=4, spin=60.0, gap=6.0, seed=0, device
     setup, jets = _redraw(env, total)
     env.configure(torch.arange(n_flows, device=env.dev), env.flow_id, setup, jets)
     s.perturb(torch.arange(n_flows, device=env.dev), seed=seed)
-    out = {k: [] for k in ("u", "f_pen", "t", "flow_id", "u_inf", "still", "obs_c", "obs_r")}
+    out = {k: [] for k in ("u", "f_pen", "t", "flow_id") + SETUP}
     for phase in range(n_phases):
         for i in range(round((spin if phase == 0 else gap) / s.dt)):
             s.step()
@@ -371,10 +410,12 @@ def build_bank(flows, n_flows=64, n_phases=4, spin=60.0, gap=6.0, seed=0, device
         out["f_pen"].append(s.f_pen.to(torch.float16).cpu())
         out["t"].append(s.t.cpu().numpy().copy())
         out["flow_id"].append(env.flow_id.copy())
-        for k in ("u_inf", "still", "obs_c", "obs_r"):
+        for k in SETUP:
             out[k].append(env._setup[k].copy())
-    if not bool(torch.isfinite(s.uh.real).all()):
-        raise FloatingPointError("the flow blew up while building the bank")
+    bad = ~torch.isfinite(s.uh.real).flatten(1).all(1).cpu().numpy()
+    if bad.any():
+        raise FloatingPointError(f"the flow blew up while building the bank, in {bad.sum()} of {n_flows} copies; "
+                                 f"their flows: {np.bincount(env.flow_id[bad], minlength=len(env.flow_specs)).tolist()}")
     return {k: (torch.cat(v) if torch.is_tensor(v[0]) else np.concatenate(v)) for k, v in out.items()}
 
 

@@ -27,6 +27,9 @@ Privileged (for analysis and for the upper-bound models only)
     heading   (E, T+1)
     u_inf     (E, 2)           stream velocity, ground frame
     flow_id   (E,)             index into the suite's list of flows
+    valid     (E, T+1)         False from the moment the body is out of bounds.  In viscous flow
+                               the box ends not far beyond, and what the body meets there is
+                               not part of the task; training and scores skip those steps.
     [vortex_pos (E, T+1, N, 2), gamma (E, N)]   only with ``vortices=True``
 Scalars
     step_time, f_max, p_ref, mass_total, radius, yaw_max, strength, suite
@@ -92,7 +95,8 @@ def collect(suite="train", n_episodes=64, seed=0, strength=STRENGTH, vortices=Fa
     obs = env.reset()
     policy.reset(env)
     T = env.max_steps
-    keys = ["obs", "f_water", "f_vortex", "f_drag", "p_self", "vel", "vel_fluid", "pos", "heading"]
+    keys = ["obs", "f_water", "f_vortex", "f_drag", "p_self", "vel", "vel_fluid", "pos", "heading", "valid"]
+    inside = np.ones(n_episodes, dtype=bool)
     if vortices:
         keys.append("vortex_pos")
     if sensing:
@@ -101,7 +105,10 @@ def collect(suite="train", n_episodes=64, seed=0, strength=STRENGTH, vortices=Fa
     actions = []
 
     def log(obs):
+        nonlocal inside
         info = env.privileged()
+        inside = inside & (info["distance"] <= env.bound)
+        rec["valid"].append(inside.copy())
         rot = np.exp(-1j * env.psi)
         rec["obs"].append(obs)
         rec["f_vortex"].append(_xy(info["F_vortex"] * rot))

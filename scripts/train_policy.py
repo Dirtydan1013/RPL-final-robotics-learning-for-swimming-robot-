@@ -72,6 +72,7 @@ def main():
         model = PPO("MlpPolicy", venv, **common, policy_kwargs=heads)
 
     # validation uses its own feature pipeline and fixed L1 episodes, so curves are comparable
+    val_suite = "ns-L1" if args.suite.startswith("ns-") else "L1"
     val_ctrl = PolicyController(model, make_features(args.features, args.seed))
     log = open(os.path.join(out, "progress.csv"), "w")
     log.write("steps,seconds,train_return,val_rms,val_lost\n")
@@ -80,7 +81,7 @@ def main():
     while model.num_timesteps < total:
         model.learn(per_update * args.eval_every, reset_num_timesteps=False)
         updates += args.eval_every
-        m = evaluate(val_ctrl, "L1", n_episodes=32, seed=7)
+        m = evaluate(val_ctrl, val_suite, n_episodes=32, seed=7)
         ret = np.mean([e["r"] for e in model.ep_info_buffer]) if model.ep_info_buffer else np.nan
         line = (f"{model.num_timesteps},{time.time() - t0:.0f},{ret:.2f},"
                 f"{m['rms'].mean():.4f},{m['lost'].mean():.3f}")

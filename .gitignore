@@ -9,6 +9,9 @@ runs/*
 !runs/predictor/
 !runs/policy/
 !runs/sensing/
+!runs/ns/
+runs/ns/**/policy.zip
+runs/ns/**/model.pt
 runs/policy/**/policy.zip
 runs/policy/*.out
 runs/predictor/**/model.pt

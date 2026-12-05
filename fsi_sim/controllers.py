@@ -176,3 +176,54 @@ class MPCController:
         err = env.target - env.pos_ground
         a = clip_disc((self.kp * err - self.kd * env.vel_ground) / env.f_max + self.v[:, 0])
         return _action(a * np.exp(-1j * env.psi))
+
+
+class ForesightController:
+    """Upper bracket where planning in the simulator is too costly (viscous flow): a planner
+    that is told the force the water is going to apply.
+
+    ``force`` ``(T, B)`` complex, ground frame: the force of the water in every control step
+    of the same episodes, recorded in an earlier pass (with any controller that held
+    station, so that the water met the body in about the same place).  By the definition
+    of that force, ``(mass + added mass) * acceleration = thrust + force`` exactly, so the
+    plan is made on a point mass: the thrust sequence over ``horizon`` steps, each within
+    the thrust limit, that keeps the squared distance from the target smallest (projected
+    gradient, warm-started from the last plan).
+
+    It is not a true upper bound: the recorded force changes a little when the body moves
+    differently.  Feeding a pass its own predecessor's record closes that gap.
+    """
+    privileged = True
+
+    def __init__(self, force, horizon=16, w_vel=0.5, n_iter=60):
+        self.force, self.H, self.w_vel, self.n_iter = np.asarray(force), horizon, w_vel, n_iter
+
+    def reset(self, env):
+        H, T = self.H, env.step_time
+        self.m, self.f_max = env.sim.p.mass + env.sim.p.added_mass, env.f_max
+        h, j = np.arange(1, H + 1)[:, None], np.arange(H)[None, :]
+        C = np.where(j < h, T ** 2 * (h - j - 0.5), 0.0) / self.m          # position after h steps <- thrust in step j
+        self.A = np.vstack([C, np.sqrt(self.w_vel) * np.full((1, H), T / self.m)])   # last row: final velocity
+        self.lip = 2 * np.linalg.eigvalsh(self.A.T @ self.A).max()
+        self.lead = np.arange(1, H + 1) * T
+        self.u = np.zeros((env.n_envs, H), dtype=complex)
+
+    def act(self, obs, env):
+        H, k = self.H, int(env.steps[0])
+        f = np.zeros((env.n_envs, H), dtype=complex)
+        n = max(0, min(H, self.force.shape[0] - k))
+        f[:, :n] = self.force[k:k + n].T
+        x0, v0 = env.pos_ground - env.target, env.vel_ground
+        # what happens with no thrust at all
+        free = np.concatenate([x0[:, None] + v0[:, None] * self.lead, np.sqrt(self.w_vel) * v0[:, None]], 1) \
+            + f @ self.A.T
+        u = np.concatenate([self.u[:, 1:], self.u[:, -1:]], 1)             # warm start: last plan, shifted
+        y, t = u.copy(), 1.0
+        for _ in range(self.n_iter):                                       # accelerated projected gradient
+            g = 2 * (free + y @ self.A.T) @ self.A
+            new = y - g / self.lip
+            new = self.f_max * new / np.maximum(self.f_max, np.abs(new))
+            t_new = 0.5 * (1 + np.sqrt(1 + 4 * t * t))
+            y, u, t = new + (t - 1) / t_new * (new - u), new, t_new
+        self.u = u
+        return _action(u[:, 0] / self.f_max * np.exp(-1j * env.psi))

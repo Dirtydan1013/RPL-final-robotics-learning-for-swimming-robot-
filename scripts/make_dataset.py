@@ -22,8 +22,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from fsi_sim.data import collect, concatenate                     # noqa: E402
 
 STANDARD = {"train": 4096, "L1": 512, "L2": 512, "L3-gas": 512, "L3-dipoles": 512, "calib": 1024,
-            "ns-train": 4096, "ns-train-gusts": 4096, "ns-train-pairs": 4096, "ns-L1": 512, "ns-L2": 512,
-            "ns-L3-gusts": 512, "ns-L3-pairs": 512, "ns-calib": 1024}
+            "ns-train": 4096, "ns-train-gusts": 4096, "ns-train-flap": 2048, "ns-train-pairs": 2048,
+            "ns-L1": 512, "ns-L2": 512, "ns-L3-gusts": 512, "ns-L3-flap": 512, "ns-L3-pairs": 512,
+            "ns-calib": 1024}
 
 
 def _pin_gpu(queue):
@@ -77,11 +78,11 @@ def main():
             path = os.path.join(args.out, suite + (f"_{args.name}" if args.name else "") + ".npz")
             np.savez_compressed(path, **data)
             E, T = data["action"].shape[:2]
-            lost = (np.linalg.norm(data["pos"], axis=-1).max(1) > 3.0).mean()
+            lost = 1 - data["valid"][:, -1].mean()
             print(f"{suite:>11}: {E} episodes x {T} steps -> {path} "
                   f"({os.path.getsize(path) / 1e6:.0f} MB, {time.time() - t0:.0f} s); "
                   f"force rms {np.sqrt((data['f_water'] ** 2).sum(-1).mean()):.2f}, "
-                  f"episodes leaving 3 units: {lost:.0%}")
+                  f"episodes leaving the bounds: {lost:.0%}")
 
 
 if __name__ == "__main__":

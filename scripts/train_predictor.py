@@ -124,6 +124,8 @@ def main():
                          "fsi_sim.models.sensors); anything but p8 needs --data written with --sensing")
     ap.add_argument("--tag", default=None, help="name of the run instead of the model kind")
     ap.add_argument("--data", default="data")
+    ap.add_argument("--levels", nargs="+", default=LEVELS,
+                    help="held-out sets to score on; the first one is also scored during training")
     ap.add_argument("--out", default="runs/predictor")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
@@ -147,12 +149,16 @@ def main():
             torch.backends.cudnn.enabled = False
             gpu += ", cuDNN off"
     log(f"{name}: device {dev} {gpu}, torch {torch.__version__}")
-    data = {k: M.load(os.path.join(args.data, k + ".npz"), dev) for k in LEVELS}
+    data = {k: M.load(os.path.join(args.data, k + ".npz"), dev) for k in args.levels}
+    first = args.levels[0]
     H = args.horizon
 
     if args.baselines:
         results = {}
-        for label, fn in (("persistence", M.persistence), ("no_vortex_physics", M.no_vortex_physics)):
+        fns = [("persistence", M.persistence), ("no_vortex_physics", M.no_vortex_physics)]
+        if first.startswith("ns-"):
+            fns = fns[:1]                      # the drag law of the point-vortex model does not apply
+        for label, fn in fns:
             results[label] = {k: score(lambda b: (fn(b, H), M.windows(b, H)[1]), d, H)
                               for k, d in data.items()}
             log(f"{label:>18}: " + brief(results[label]))
@@ -200,7 +206,8 @@ def main():
         tot = n = 0
         for b in batches(train, args.batch, gen):
             pred, target = model(b, H)
-            loss = ((pred - target) / model.f_scale).pow(2).mean()
+            ok = M.in_bounds(b, H)                      # windows in which the body stayed in bounds
+            loss = ((pred - target) / model.f_scale).pow(2)[ok].mean()
             if args.kind == "residual":
                 # uncertainty of the prediction, fitted on the errors without changing the prediction
                 e2 = ((pred.detach() - target) / model.f_scale).pow(2).sum(-1)
@@ -218,9 +225,9 @@ def main():
         sched.step()
         if ep % 5 == 0 or ep == args.epochs - 1:
             model.eval()
-            val = score(lambda b: model(b, H), data["L1"], H)
+            val = score(lambda b: model(b, H), data[first], H)
             history.append(dict(epoch=ep, train_loss=tot / n, L1_force=val["station"]["force"]))
-            log(f"  epoch {ep:3d}  train loss {tot / n:.4f}  L1 on-station force error "
+            log(f"  epoch {ep:3d}  train loss {tot / n:.4f}  {first} on-station force error "
                 f"h=1 {val['station']['force'][0]:.3f} h={H} {val['station']['force'][-1]:.3f}  "
                 f"({time.time() - t0:.0f} s)")
 

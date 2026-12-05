@@ -36,16 +36,29 @@ KINDS = ("blackbox", "structured", "oracle", "joint", "residual")
 
 # --------------------------------------------------------------------- data
 def load(path, device="cpu"):
-    """Dataset file -> dict of float32 tensors (scalars stay Python numbers)."""
+    """Dataset file -> dict of float32 tensors (scalars stay Python numbers; ``valid`` stays
+    boolean and is all True for datasets written before it existed)."""
     raw = np.load(path)
     out = {}
     for k in raw.files:
         v = raw[k]
         if v.ndim == 0:
             out[k] = v.item()
+        elif k == "valid":
+            out[k] = torch.as_tensor(v, dtype=torch.bool, device=device)
         elif k != "flow_id":
             out[k] = torch.as_tensor(v, dtype=torch.float32, device=device)
+    if "valid" not in out:
+        out["valid"] = torch.ones(out["obs"].shape[:2], dtype=torch.bool, device=device)
     return out
+
+
+def in_bounds(d, horizon, burn=10):
+    """Mask ``(E, S)`` of the windows during which the body never left the bounds."""
+    S = d["action"].shape[1] - horizon + 1 - burn
+    if "valid" not in d:
+        return torch.ones(d["action"].shape[0], S, dtype=torch.bool, device=d["action"].device)
+    return d["valid"][:, burn + horizon:burn + horizon + S].bool()
 
 
 def sensors(d, spec="p8"):
@@ -280,7 +293,7 @@ def on_station(d, horizon, burn=10, radius=1.0):
     situations a station-keeping controller is actually in.  Bodies that were
     already swept away carry most of the force variance but are of little interest."""
     S = d["action"].shape[1] - horizon + 1 - burn
-    return d["pos"][:, burn:burn + S].norm(dim=-1) < radius
+    return (d["pos"][:, burn:burn + S].norm(dim=-1) < radius) & in_bounds(d, horizon, burn)
 
 
 def horizon_errors(pred, target, d, burn=10, mask=None):
@@ -298,7 +311,7 @@ def horizon_errors(pred, target, d, burn=10, mask=None):
     dv = e_ground.cumsum(2) * d["step_time"] / d["mass_total"]
     dx = dv.cumsum(2) * d["step_time"]
     if mask is None:
-        mask = torch.ones(pred.shape[:2], dtype=torch.bool, device=pred.device)
+        mask = in_bounds(d, H, burn)
     err, dx, target = err[mask], dx[mask], target[mask]    # (n_windows, H, 2)
     scale = target.pow(2).sum(-1).mean().sqrt()
     force = err.pow(2).sum(-1).mean(0).sqrt() / scale

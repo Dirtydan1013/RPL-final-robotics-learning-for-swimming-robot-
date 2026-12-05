@@ -1,0 +1,176 @@
+[
+ {
+  "suite": "ns-L3-gusts",
+  "f_max": 1.5,
+  "gains": null,
+  "lost": 1.0,
+  "held": null,
+  "effort": null,
+  "saturated": 0.0
+ },
+ {
+  "suite": "ns-L3-gusts",
+  "f_max": 1.5,
+  "gains": [
+   8.0,
+   3.0,
+   1.0
+  ],
+  "lost": 0.0,
+  "held": 0.02809511933536404,
+  "effort": 0.6952115293773273,
+  "saturated": 0.055625
+ },
+ {
+  "suite": "ns-L3-gusts",
+  "f_max": 1.5,
+  "gains": [
+   4.0,
+   5.0,
+   1.0
+  ],
+  "lost": 0.0,
+  "held": 0.023017480222333478,
+  "effort": 0.6952088262104363,
+  "saturated": 0.035312500000000004
+ },
+ {
+  "suite": "ns-L3-gusts",
+  "f_max": 1.5,
+  "gains": [
+   16.0,
+   6.0,
+   1.0
+  ],
+  "lost": 0.0,
+  "held": 0.013933814555598266,
+  "effort": 0.6840027522926803,
+  "saturated": 0.03984375
+ },
+ {
+  "suite": "ns-L3-gusts",
+  "f_max": 1.5,
+  "gains": [
+   8.0,
+   3.0,
+   0.0
+  ],
+  "lost": 0.0,
+  "held": 0.17739319627609362,
+  "effort": 0.7646601847296091,
+  "saturated": 0.16421875
+ },
+ {
+  "suite": "ns-L3-gusts",
+  "f_max": 1.5,
+  "gains": [
+   8.0,
+   6.0,
+   0.5
+  ],
+  "lost": 0.0,
+  "held": 0.02958907141339818,
+  "effort": 0.699235769743553,
+  "saturated": 0.05625000000000001
+ },
+ {
+  "suite": "ns-L3-gusts",
+  "f_max": 1.5,
+  "gains": [
+   16.0,
+   3.0,
+   1.0
+  ],
+  "lost": 0.0,
+  "held": 0.09108641788560082,
+  "effort": 0.8262883504853955,
+  "saturated": 0.4034375
+ },
+ {
+  "suite": "ns-L3-gusts",
+  "f_max": 2.0,
+  "gains": null,
+  "lost": 1.0,
+  "held": null,
+  "effort": null,
+  "saturated": 0.0
+ },
+ {
+  "suite": "ns-L3-gusts",
+  "f_max": 2.0,
+  "gains": [
+   8.0,
+   3.0,
+   1.0
+  ],
+  "lost": 0.0,
+  "held": 0.02162423359169385,
+  "effort": 0.5182218536822453,
+  "saturated": 0.00171875
+ },
+ {
+  "suite": "ns-L3-gusts",
+  "f_max": 2.0,
+  "gains": [
+   4.0,
+   5.0,
+   1.0
+  ],
+  "lost": 0.0,
+  "held": 0.019991598100977,
+  "effort": 0.5206600316677217,
+  "saturated": 0.000546875
+ },
+ {
+  "suite": "ns-L3-gusts",
+  "f_max": 2.0,
+  "gains": [
+   16.0,
+   6.0,
+   1.0
+  ],
+  "lost": 0.0,
+  "held": 0.008780127906687188,
+  "effort": 0.5103612982007577,
+  "saturated": 0.0015625
+ },
+ {
+  "suite": "ns-L3-gusts",
+  "f_max": 2.0,
+  "gains": [
+   8.0,
+   3.0,
+   0.0
+  ],
+  "lost": 0.0,
+  "held": 0.13930967397271754,
+  "effort": 0.563249922399649,
+  "saturated": 0.0071875
+ },
+ {
+  "suite": "ns-L3-gusts",
+  "f_max": 2.0,
+  "gains": [
+   8.0,
+   6.0,
+   0.5
+  ],
+  "lost": 0.0,
+  "held": 0.02383539265090565,
+  "effort": 0.5224517708299531,
+  "saturated": 0.00125
+ },
+ {
+  "suite": "ns-L3-gusts",
+  "f_max": 2.0,
+  "gains": [
+   16.0,
+   3.0,
+   1.0
+  ],
+  "lost": 0.0,
+  "held": 0.0632201105111578,
+  "effort": 0.7377217142419843,
+  "saturated": 0.267109375
+ }
+]

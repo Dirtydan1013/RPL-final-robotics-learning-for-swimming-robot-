@@ -93,3 +93,22 @@ def test_restarting_one_copy_leaves_the_others_alone():
     env.reset_envs([1])
     assert torch.equal(env.sim_ns.uh[[0, 2]], before[[0, 2]]) and env.distance[1] == 0.0 and env.steps[1] == 0
     assert env.distance[0] > 0 and env.steps[0] == 2
+
+
+def test_out_of_bounds_body_is_parked_and_swinging_obstacle_moves():
+    """Without automatic restarts a body that leaves the bounds stops where it is; the
+    obstacle of the ``flap`` family moves across the stream."""
+    env = NSFSIEnv(2, [("flap", {})], nx=128, ny=64, cells=12, n_sub=6, bound=0.2, auto_reset=False,
+                   device="cpu", seed=0)
+    env.reset()
+    out = np.zeros(2, dtype=bool)
+    for _ in range(12):
+        *_, info = env.step(np.zeros((2, 3), np.float32))
+        out |= info["out_of_bounds"]
+    assert out.all()                                   # the stream carried both away
+    d = env.distance.copy()
+    env.step(np.zeros((2, 3), np.float32))
+    np.testing.assert_allclose(env.distance, d, atol=1e-6)
+    assert float(env.sim_ns.U.abs().max()) == 0.0
+    v = env.sim_ns._obstacles()[1]
+    assert float(v[:, 0, 1].abs().max()) > 0.05 and float(v[:, 0, 0].abs().max()) == 0.0

@@ -68,11 +68,16 @@ class PenalisedNS:
         self.ik2 = torch.where(k2 > 0, 1.0 / k2.clamp(min=1e-12), torch.zeros_like(k2))
         keep = (kx.abs()[None, :] <= kx.abs().max() * 2 / 3) & (ky.abs()[:, None] <= ky.abs().max() * 2 / 3)
         self.dealias = keep[None].to(torch.float32)
+        # projection onto divergence-free fields, with the dealiasing folded in
+        self.Pxx = (1.0 - self.kx ** 2 * self.ik2) * self.dealias
+        self.Pxy = -self.kx * self.ky * self.ik2 * self.dealias
+        self.Pyy = (1.0 - self.ky ** 2 * self.ik2) * self.dealias
         self.E = torch.exp(-self.nu * k2 * dt / 2)               # viscous decay over half a step
         self.E2 = self.E ** 2
         # fringe: relaxation rate, a smooth bump over the last ``fringe_width`` of the box
         s = ((self.x - (self.Lx - fringe_width)) / fringe_width).clamp(0, 1)
         self.lam = fringe_rate * torch.sin(math.pi * s) ** 2     # (1, 1, nx)
+        self.band = int(torch.nonzero(self.lam[0, 0] > 0)[0]) if fringe_rate > 0 else nx    # first column of the fringe
         s = ((self.y - (self.Ly - fringe_width / 2)) / (fringe_width / 2)).clamp(0, 1) \
             + ((fringe_width / 2 - self.y) / (fringe_width / 2)).clamp(0, 1)
         self.lam_y = fringe_rate * torch.sin(math.pi / 2 * s) ** 2          # (1, ny, 1)
@@ -98,12 +103,13 @@ class PenalisedNS:
         self.obs_w = torch.zeros(B, self.K, device=dev)
         self.obs_ph = torch.zeros(B, self.K, device=dev)
         self.sponge_y = torch.zeros(B, dtype=torch.bool, device=dev)
-        # jets: force per unit area ``jet_f`` at its peak, on a Gaussian patch at ``jet_c``,
+        # jets: force per unit area ``jet_f`` at its peak, on a Gaussian patch of radius ``jet_s`` at ``jet_c``,
         # switched on smoothly from ``jet_t0`` for ``jet_dur``
         self.jet_c = torch.zeros(B, self.J, 2, device=dev)
         self.jet_f = torch.zeros(B, self.J, 2, device=dev)
         self.jet_t0 = torch.full((B, self.J), -1e9, device=dev)
         self.jet_dur = torch.ones(B, self.J, device=dev)
+        self.jet_s = torch.full((B, self.J), self.jet_size, device=dev)       # radius of the patch
         self.t = torch.zeros(B, device=dev)
         self.f_pen = torch.zeros(B, 2, self.ny, self.nx, device=dev)
         self.F_body = torch.zeros(B, 2, device=dev)                 # force of the fluid on the body, last step
@@ -168,13 +174,14 @@ class PenalisedNS:
         c, f = self.jet_c[b, j], self.jet_f[b, j] * amp[:, None]
         ddx = torch.remainder(self.x - c[:, 0, None, None] + self.Lx / 2, self.Lx) - self.Lx / 2
         ddy = torch.remainder(self.y - c[:, 1, None, None] + self.Ly / 2, self.Ly) - self.Ly / 2
-        g = torch.exp(-(ddx ** 2 + ddy ** 2) / (2 * self.jet_size ** 2))
+        g = torch.exp(-(ddx ** 2 + ddy ** 2) / (2 * self.jet_s[b, j, None, None] ** 2))
         return g[:, None] * f[:, :, None, None]
 
     # ------------------------------------------------------------------ fluid
     def _project(self, fh):
-        div = (self.kx * fh[:, 0] + self.ky * fh[:, 1]) * self.ik2
-        return torch.stack([fh[:, 0] - self.kx * div, fh[:, 1] - self.ky * div], 1)
+        """Divergence-free part of a field given in Fourier space, dealiased."""
+        return torch.stack([self.Pxx * fh[:, 0] + self.Pxy * fh[:, 1],
+                            self.Pxy * fh[:, 0] + self.Pyy * fh[:, 1]], 1)
 
     def _forcing(self, uh, extra=None):
         """Everything on the right-hand side except viscosity and the pressure gradient,
@@ -183,8 +190,12 @@ class PenalisedNS:
         u = torch.fft.irfft2(uh, s=s)
         w = torch.fft.irfft2(1j * (self.kx * uh[:, 1] - self.ky * uh[:, 0]), s=s)
         f = torch.stack([u[:, 1] * w, -u[:, 0] * w], 1)
-        lam = self.lam + self.lam_y * self.sponge_y[:, None, None] if self.sponge_y.any() else self.lam
-        f = f + lam[:, None] * (self.u_inf[:, :, None, None] - u)
+        if self.sponge_y.any():
+            lam = self.lam + self.lam_y * self.sponge_y[:, None, None]
+            f = f + lam[:, None] * (self.u_inf[:, :, None, None] - u)
+        elif self.band < self.nx:                             # the fringe only covers the last columns
+            b = self.band
+            f[..., b:] += self.lam[:, None, :, b:] * (self.u_inf[:, :, None, None] - u[..., b:])
         if self._jet is not None:
             f = f + self._jet
         if extra is not None:
@@ -193,7 +204,7 @@ class PenalisedNS:
 
     def _rhs(self, uh):
         f, _ = self._forcing(uh)
-        return self._project(torch.fft.rfft2(f) * self.dealias)
+        return self._project(torch.fft.rfft2(f))
 
     def step(self, thrust=None):
         """Advance every copy by ``dt``.  ``thrust (B, 2)`` is the force on the free bodies."""
@@ -227,7 +238,7 @@ class PenalisedNS:
             self.F_obs[:, k] = -cell * d_k.sum((2, 3)) / dt
             du = du + d_k
         self.f_pen = du / dt
-        self.uh = self._project(torch.fft.rfft2(u + du) * self.dealias)
+        self.uh = self._project(torch.fft.rfft2(u + du))
         self.c = self.c + dt * 0.5 * (self.U + U_new)      # not wrapped: the box is periodic, the path is not
         self.U = U_new
 
