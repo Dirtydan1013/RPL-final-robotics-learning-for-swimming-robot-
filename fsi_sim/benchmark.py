@@ -60,11 +60,48 @@ SUITES["train-mix"] = SUITES["train"] * 4 + SUITES["train-gas-speeds"]
 # every family at once, a third of the episodes each: street, random vortices, vortex pairs
 SUITES["train-all"] = SUITES["train-mix"] + SUITES["train-dipoles"] * 4
 
+# ---------------------------------------------------------------------------------------------
+# The same levels in viscous flow (``fsi_sim/ns_env.py``).  The families now differ in how the
+# vortices are made, not only in where they are put: shed by an obstacle, or pushed by jets.
+NS_SUITES = {
+    "ns-train": [("wake", {})],
+    "ns-L1": [("wake", {})],
+    "ns-L2": [("wake", dict(radius=(0.8, 1.0))),                          # larger obstacle
+              ("wake", dict(radius=(0.25, 0.35))),                        # smaller obstacle
+              ("wake", dict(u_inf=1.25))],                                # faster stream
+    "ns-L3-gusts": [("gusts", {})],
+    "ns-L3-pairs": [("pairs", {})],
+    "ns-calib": [("calm", dict(u_inf=u)) for u in (0.0, 0.5, 1.0)],
+    "ns-train-gusts": [("gusts", dict(u_inf=u)) for u in (0.5, 0.75, 1.0)],
+    "ns-train-pairs": [("pairs", {})],
+}
+NS_SUITES["ns-train-diverse"] = NS_SUITES["ns-train"] * 3 + NS_SUITES["ns-train-gusts"]
+NS_SUITES["ns-train-all"] = NS_SUITES["ns-train-diverse"] + NS_SUITES["ns-train-pairs"] * 3
+NS_ENV_DEFAULTS = dict(max_steps=200, f_max=1.5)
+NS_BANK_SIZE = {"train": (128, 4), "test": (64, 4)}       # (draws of the flow settings, snapshots of each)
+BANK_DIR = "data/ns_bank"
+_banks = {}
+
+
+def ns_bank(suite, directory=None):
+    """The snapshots the episodes of a viscous-flow suite start from (built once by
+    ``scripts/make_ns_bank.py``, then read from disk and kept in memory)."""
+    import os
+    from .ns_env import load_bank
+    path = os.path.join(directory or BANK_DIR, suite + ".pt")
+    if path not in _banks:
+        if not os.path.exists(path):
+            raise FileNotFoundError(f"{path} is missing: run  scripts/make_ns_bank.py --suites {suite}")
+        _banks[path] = load_bank(path)
+    return _banks[path]
+
+
 # seeds are disjoint between suites so that L1 never repeats a training episode
 SUITE_SEED = {"train": 0, "L1": 1_000_000, "L2": 2_000_000, "L3-gas": 3_000_000,
               "L3-dipoles": 4_000_000, "calib": 5_000_000, "train-gas": 6_000_000,
               "train-gas-speeds": 7_000_000, "train-mix": 8_000_000, "train-dipoles": 9_000_000,
               "train-all": 10_000_000}
+SUITE_SEED.update({name: 20_000_000 + 1_000_000 * i for i, name in enumerate(NS_SUITES)})
 
 STRENGTH = 1.5
 ENV_DEFAULTS = dict(task="station", dt=0.05, n_sub=5, max_steps=200, f_max=1.5)
@@ -83,6 +120,11 @@ def scaled(flows, strength=STRENGTH):
 
 
 def make_env(suite, n_envs, seed=0, strength=STRENGTH, **overrides):
+    if suite in NS_SUITES:
+        from .ns_env import NSFSIEnv
+        bank = overrides.pop("bank", None) or ns_bank(suite)
+        return NSFSIEnv(n_envs, NS_SUITES[suite], bank=bank, seed=SUITE_SEED[suite] + seed,
+                        **{**NS_ENV_DEFAULTS, **overrides})
     kwargs = {**ENV_DEFAULTS, **overrides}
     return BatchedFSIEnv(n_envs, flows=scaled(SUITES[suite], strength),
                          seed=SUITE_SEED[suite] + seed, **kwargs)
