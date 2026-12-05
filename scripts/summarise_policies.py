@@ -20,7 +20,9 @@ ORDER = ["C0", "C1", "C2-random", "C2-street", "C2-diverse",
          "C1-long", "C2-random-long", "C1-recurrent-long",                   # 10M steps instead of 3.3M
          "C1-mix", "C2-random-mix", "C2-street-mix", "C2-diverse-mix",       # policy trained on train-mix
          "C1-fail", "C2-random-fail", "C2-street-fail", "C2-diverse-fail",   # leaving the bound is a failure
-         "C1-recurrent-dip", "C2-diverse-dip", "C2-dipoles-dip"]             # policy trained on vortex pairs
+         "C1-recurrent-dip", "C2-diverse-dip", "C2-dipoles-dip",             # policy trained on vortex pairs
+         "C1-recurrent-all", "C2-diverse-all",                               # policy trained on every family
+         "C1-recurrent-all-long", "C2-diverse-all-long"]                     # the same, 10M steps
 LOST_RADIUS = 3.0
 
 
@@ -58,15 +60,17 @@ def stats(run):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--file", nargs="+", default=sorted(glob.glob("runs/policy/evaluation*.json")))
+    ap.add_argument("--levels", nargs="+", default=LEVELS)
     args = ap.parse_args()
     table, c4 = load(args.file), planner()
+    order = ORDER + sorted({k[2] for k in table} - set(ORDER))          # unlisted controllers last
     sizes = sorted({k[0] for k in table}, reverse=True)
     for n in sizes:
         print(f"\n=== {n} episodes per level ===")
-        print(f"{'':>22} {'swept away':>22} {'rms error, all':>22} {'rms error, held':>22} {'at thrust limit':>16}")
-        for level in LEVELS:
+        print(f"{'':>26} {'swept away':>22} {'rms error, all':>22} {'rms error, held':>22} {'at thrust limit':>16}")
+        for level in args.levels:
             print(level)
-            for name in ORDER:
+            for name in order:
                 runs = [stats(r) for r in table.get((n, level, name), [])]
                 if not runs:
                     continue
@@ -78,10 +82,10 @@ def main():
                         cell += " [" + fmt.format(v.min()).strip() + " to " + fmt.format(v.max()).strip() + "]"
                     cells.append(f"{cell:>22}")
                 sat = np.mean([r["saturated"] for r in runs])
-                print(f"  {name:>16} seeds={len(runs)} " + " ".join(cells) + f" {sat:16.1%}")
+                print(f"  {name:>20} seeds={len(runs)} " + " ".join(cells) + f" {sat:16.1%}")
             if n == 16 and level in c4:
                 m = c4[level]
-                print(f"  {'C4 (planner)':>16} seeds=1 {m['lost'][0]:>22.1%} {m['rms'][0]:>22.3f} "
+                print(f"  {'C4 (planner)':>20} seeds=1 {m['lost'][0]:>22.1%} {m['rms'][0]:>22.3f} "
                       f"{'':>22} {m['saturated'][0]:16.1%}")
 
 
