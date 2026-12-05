@@ -135,10 +135,14 @@ Control ceiling on vortex pairs (`runs/policy/*-dip_s*`, `runs/policy/evaluation
 - **Pretraining matters here too.** With the same amount of training, the model-free policy with its own memory stays behind C0 (0.181).
 - **Transfer fails in the other direction as well.** Policies trained on vortex pairs are swept away in about 5% of L1 and 25% of L2 street episodes, against 0.4% and 8% for policies trained on the street.
 - Caveat: the learned policies are still swept away in 1 to 2 of 768 vortex-pair episodes, C0 in none of 256.
+- Read "transfers across flow families" with the premise below in mind: our three families share one simple physics, so this is the most favourable case for a shared representation.
 
 Things to be honest about if asked:
 
 - The simulator is simplified. It is two-dimensional, ignores viscosity, and the robot is a rigid cylinder, not a swimming body. We chose this so the physics could be checked exactly.
+- **Our flow families are one physics in different arrangements.** The simulator is not a full Navier-Stokes solver. It is the frictionless limit: a uniform stream plus ideal point vortices. Streets, random vortices and vortex pairs differ only in how the vortices are placed and how strong they are. The whole flow is described by a few numbers (where each vortex is and how strong), and the force on the robot is an exact formula of those numbers. A representation shared by all three families therefore exists by construction, which makes it unsurprising that the pretrained encoder can be reused.
+- **So "generalises to unseen flows" means less here than it sounds.** We show transfer between vortex arrangements under the same physics, not between physically different conditions. In real water the robot sheds vortices of its own, vortices spread, merge and break up, and the flow cannot be described by a few numbers. Whether the result holds there is open. One reason for hope is that real flows at moderate speed are also dominated by distinct vortices, but that is a guess until we test on the FreeFlow data.
+- **Even with shared physics the encoder did not learn pure physics.** On vortex pairs, its force prediction is still worse than that of a model trained on them (0.62 against 0.50 at the shortest look-ahead), so part of what it learned is specific to the training flows.
 - The robot in the slide figures is driven by a simple hand-written controller that uses information a real robot would not have. It is there to make the picture move, and is not a result.
 - A vortex that circles the robot forever is a feature of our simplified model. In real water it would break up. The failures of C0 are therefore more extreme than in reality.
 - Using the same simulator for both stages cannot show that we save simulation cost. That claim waits for the FreeFlow stretch goal.
