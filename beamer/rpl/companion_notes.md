@@ -64,7 +64,7 @@ What goes wrong for C0 is specific. A strong vortex that reaches the robot can s
 
 ## Where we are
 
-Done: the simulator and its rendering, the test flows, the two hand-written controllers C0 and C4, the difficulty calibration, the pretraining data (4,096 training episodes, plus 512 for each test level), the prediction models, and a first round of learned control policies.
+Done (point-vortex simulator; the viscous one has its own section below): the simulator and its rendering, the test flows, the two hand-written controllers C0 and C4, the difficulty calibration, the pretraining data (4,096 training episodes, plus 512 for each test level), the prediction models, and a first round of learned control policies.
 
 First prediction results (3 random seeds each; figure in `results/prediction.png`):
 
@@ -137,11 +137,100 @@ Control ceiling on vortex pairs (`runs/policy/*-dip_s*`, `runs/policy/evaluation
 - Caveat: the learned policies are still swept away in 1 to 2 of 768 vortex-pair episodes, C0 in none of 256.
 - Read "transfers across flow families" with the premise below in mind: our three families share one simple physics, so this is the most favourable case for a shared representation.
 
+One policy for every flow family, point-vortex simulator (`runs/policy/*-all*`, `runs/policy/evaluation_all*.json`). Policies were trained on streets, random vortices and vortex pairs together, for the usual 3.3 million steps and for 10 million. Each cell is the share of episodes swept away / the position error while holding, 256 episodes, 3 seeds.
+
+| Policy | L1 | L2 | L3 random vortices | L3 vortex pairs |
+| --- | --- | --- | --- | --- |
+| C0 | 22.3% / 0.098 | 40.6% / 0.104 | 5.9% / 0.091 | 0.0% / 0.157 |
+| C2, trained on the street | 0.4% / 0.095 | 7.9% / 0.108 | 1.7% / 0.138 | 0.8% / 0.218 |
+| C2, trained on vortex pairs | 5.3% / 0.317 | 24.2% / 0.333 | 2.0% / 0.413 | 0.1% / 0.137 |
+| C2, trained on all, 3.3M steps | 2.0% / 0.113 | 12.9% / 0.118 | 1.3% / 0.125 | 0.1% / 0.195 |
+| C2, trained on all, 10M steps | 1.8% / 0.094 | 12.4% / 0.099 | 1.4% / 0.106 | 0.1% / 0.154 |
+| Model-free with memory, trained on all, 3.3M steps | 6.6% / 0.196 | 22.1% / 0.205 | 2.7% / 0.171 | 0.5% / 0.206 |
+| Model-free with memory, trained on all, 10M steps | 4.6% / 0.110 | 19.4% / 0.126 | 2.1% / 0.097 | 0.4% / 0.150 |
+
+- **With the same amount of training, one policy for all families ends up between the specialists.**
+- **With three times the training it closes most of the gap.** On vortex pairs it reaches 0.154, level with C0 and close to the specialist (0.137). On streets it holds position as precisely as the specialist but is still swept away more often (1.8% against 0.4% on L1).
+- **So "the policy does not transfer" needs a qualifier.** A policy that saw one family does not transfer to another. A policy trained on all of them covers all of them, at about three times the training. This is one data point: three families, two training lengths, one simulator.
+- **The pretrained encoder keeps its advantage in not being swept away.** After 10 million steps the model-free policy holds position as precisely, but on streets it is swept away 1.5 to 2.5 times as often.
+
+## Viscous flow: the same questions in a Navier-Stokes simulator
+
+The point-vortex families share one simple physics (see the premise at the end). To see how much of the results depends on that, we built a second simulator that solves the two-dimensional Navier-Stokes equations directly and repeated both stages in it. Everything else (observation, action, reward, data layout, training code) is unchanged.
+
+The simulator (`fsi_sim/ns.py`, `fsi_sim/ns_env.py`): a pseudo-spectral solver at Reynolds number 200 with 24 grid cells per body diameter, with no turbulence model. Bodies are imposed by volume penalisation, and the robot moves freely under the force of the water and its own thrust. It runs many copies at once on a GPU (about 300 environment steps per second on an A100 with 256 copies). Checks against the literature (`scripts/validate_ns.py`): drag coefficient 1.61 and Strouhal number 0.19 for a fixed cylinder at Reynolds number 200, added mass within 10%.
+
+Four flow families:
+
+| Family | What disturbs the robot | Used for |
+| --- | --- | --- |
+| wake | vortex street behind a fixed cylinder upstream | training (L1), and L2 with obstacle sizes outside the training range |
+| gusts | jets that push fluid sideways at random times in an open stream | L3 |
+| flap | the upstream cylinder swings across the stream and sheds at the pace it is moved | L3 |
+| pairs | vortex pairs shot at the robot in still water | L3 |
+
+Difficulty. With the thrust limit of the point-vortex benchmark (1.5) the reactive controller C0 held station to 0.02 everywhere, so there was nothing to gain. The limit is now 1.1 against a mean drag of about 0.9 in a stream. Because planning inside this simulator is too expensive, C4 is replaced by a *foresight planner*: it is told the water force recorded in an earlier pass over the same episodes and plans on a point mass. It is not a strict upper bound (the force changes a little when the robot moves differently), but it shows how much anticipation can buy.
+
+Prediction across families (`runs/ns/predictor`, 3 seeds; relative force error 3 time units ahead, on windows near the target). Columns are the training data.
+
+| Test flow | Force stays the same | wake | wake + gusts | gusts | flap | pairs | all four |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| wake, L1 | 1.19 | 0.20 | 0.17 | 0.38 | 0.32 | 0.52 | 0.16 |
+| wake, L2 | 0.89 | 0.35 | 0.32 | 0.38 | 0.37 | 0.47 | 0.31 |
+| gusts | 0.75 | 0.34 | 0.23 | 0.23 | 0.31 | 0.34 | 0.22 |
+| flap | 1.24 | 0.35 | 0.33 | 0.33 | 0.30 | 0.44 | 0.26 |
+| pairs | 1.08 | 0.75 | 0.55 | 0.55 | 0.82 | 0.52 | 0.52 |
+
+- **Here a family that was not in the training data costs.** Models that never saw a wake score 0.32 to 0.52 on it, the one that did 0.20. In the point-vortex simulator the same comparison showed a much smaller gap, which fits the premise that its families are one physics.
+- **Transfer is still far better than not sensing.** Except on vortex pairs, the worst cross-family model halves the error of "the force stays the same".
+- **One model can cover all four families.** Trained on all of them it matches or beats each specialist.
+- **Vortex pairs are hard in themselves**, as in the point-vortex simulator: the model trained on them reaches only 0.52.
+
+Control (`runs/ns/policy`, table from `scripts/summarise_policies.py --file runs/ns/policy/evaluation*.json --levels ns-L1 ns-L2 ns-L3-gusts ns-L3-flap ns-L3-pairs`). All policies were trained with PPO for 1.6 million steps, 128 test episodes per level. Numbers are the position error while holding; learned policies were swept away in at most 1.2% of the episodes on every level.
+
+| Test flow | C0 | Foresight planner | Model-free with memory | C2, encoder: wake | C2, encoder: wake + gusts | C2, encoder: all four |
+| --- | --- | --- | --- | --- | --- | --- |
+| wake, L1 | 0.161 | 0.061 | 0.069 | 0.076 | 0.078 | 0.069 |
+| wake, L2 | 0.292 | 0.126 | 0.144 | 0.191 | 0.196 | 0.183 |
+| gusts | 0.270 | 0.081 | 0.177 | 0.175 | 0.198 | 0.205 |
+| flap | 0.180 | 0.084 | 0.100 | 0.126 | 0.133 | 0.120 |
+| pairs | 0.023 | 0.008 | 0.067 | 0.096 | 0.162 | 0.132 |
+
+(Policies trained on the wake only. 3 seeds each, 2 for the last column.)
+
+- **Learned policies do anticipate.** On the wake both kinds halve the error of C0 and come close to the planner that is told the coming force.
+- **The frozen pretrained encoder shows no advantage in this simulator.** The model-free policy with its own memory is level or better on every level. Against the wake and the wake + gusts encoders the ranges of the seeds do not overlap on L1, L2 and the swinging cylinder. This is the opposite of the point-vortex result.
+- **It does not learn faster either.** The validation curves of the two kinds lie on top of each other from the first 330 thousand steps to the end, so the missing advantage is not hidden by long training.
+- **A better encoder does not change this.** The encoder pretrained on all four families predicts best everywhere, yet its policies match the model-free one only on the training wake and are behind on the other four levels. On vortex pairs it improves on the encoder that never saw still water (0.132 against 0.162), so unfamiliar input to the frozen encoder is part of that failure, but only part.
+- **Policies trained in a stream fail in still water.** On vortex pairs every learned policy is worse than C0 (0.067 to 0.162 against 0.023).
+- **Policies trained on the wake carry over to the nearby families.** On gusts and on the swinging cylinder they still beat C0 clearly.
+
+Training the policy on all four families (1 seed each, same number of steps; `C1-recurrent-mix`, `C2-all-mix`):
+
+| Test flow | Model-free, trained on the wake | Model-free, trained on all four | C2 (encoder: all four), trained on all four |
+| --- | --- | --- | --- |
+| wake, L1 | 0.069 | 0.097 | 0.101 |
+| wake, L2 | 0.144 | 0.142 | 0.140 |
+| gusts | 0.177 | 0.152 | 0.139 |
+| flap | 0.100 | 0.117 | 0.124 |
+| pairs | 0.067 | 0.045 | 0.064 |
+
+- **At the same number of steps, mixed training trades one family against another**: better on gusts, worse on the training wake and on the swinging cylinder, and still behind C0 on vortex pairs. In the point-vortex simulator it took three times the training to recover the specialists' level; we have not tried longer training here. One seed, so read it as a direction only.
+- **Frozen encoder and model-free are about level under mixed training too.**
+
+What we conclude from the viscous simulator so far, and what we do not:
+
+- The prediction task works and its representation transfers across physically different families at a visible but moderate cost.
+- Using that representation as a frozen input to the policy does not help control here. The cleanest reading is that a recurrent policy learns what it needs from the reward alone, because the flow at this Reynolds number is regular enough.
+- This does not show that prediction is useless for control. We tested one way of using it. Two others are running (`fsi_sim/aux.py`): starting the policy's own memory from the pretrained predictor and training on (fine-tuning), and keeping the force prediction as an auxiliary task during policy training.
+- Possible reasons why the frozen encoder falls behind, none of them tested: it keeps what force prediction needs, which may not be what the controller needs; the policy on top has no memory of its own to make up for it; and it was trained on exploration data, not on the states a station-keeping policy visits.
+- Limits: two dimensions, Reynolds number 200, a cylinder with an ideal thruster, no sensor noise, 3 seeds, one training length. The reward differs from the point-vortex runs in one respect: leaving the bounds counts as a failure with a cost. Without it, no policy held station in the first 330 thousand steps, because a stream carries an idle robot out in about 15 steps.
+
 Things to be honest about if asked:
 
-- The simulator is simplified. It is two-dimensional, ignores viscosity, and the robot is a rigid cylinder, not a swimming body. We chose this so the physics could be checked exactly.
-- **Our flow families are one physics in different arrangements.** The simulator is not a full Navier-Stokes solver. It is the frictionless limit: a uniform stream plus ideal point vortices. Streets, random vortices and vortex pairs differ only in how the vortices are placed and how strong they are. The whole flow is described by a few numbers (where each vortex is and how strong), and the force on the robot is an exact formula of those numbers. A representation shared by all three families therefore exists by construction, which makes it unsurprising that the pretrained encoder can be reused.
-- **So "generalises to unseen flows" means less here than it sounds.** We show transfer between vortex arrangements under the same physics, not between physically different conditions. In real water the robot sheds vortices of its own, vortices spread, merge and break up, and the flow cannot be described by a few numbers. Whether the result holds there is open. One reason for hope is that real flows at moderate speed are also dominated by distinct vortices, but that is a guess until we test on the FreeFlow data.
+- The main simulator is simplified. It is two-dimensional, ignores viscosity, and the robot is a rigid cylinder, not a swimming body. We chose this so the physics could be checked exactly. The viscous simulator added later removes the second simplification only.
+- **The point-vortex flow families are one physics in different arrangements.** That simulator is not a full Navier-Stokes solver. It is the frictionless limit: a uniform stream plus ideal point vortices. Streets, random vortices and vortex pairs differ only in how the vortices are placed and how strong they are. The whole flow is described by a few numbers (where each vortex is and how strong), and the force on the robot is an exact formula of those numbers. A representation shared by all three families therefore exists by construction, which makes it unsurprising that the pretrained encoder can be reused.
+- **So "generalises to unseen flows" means less here than it sounds.** We show transfer between vortex arrangements under the same physics, not between physically different conditions. In real water the robot sheds vortices of its own, vortices spread, merge and break up, and the flow cannot be described by a few numbers. The viscous simulator above is our first test of that: there the families do differ physically, prediction across families costs more, and the frozen pretrained encoder no longer helps control. Three dimensions, higher Reynolds numbers and a real body remain untested.
 - **Even with shared physics the encoder did not learn pure physics.** On vortex pairs, its force prediction is still worse than that of a model trained on them (0.62 against 0.50 at the shortest look-ahead), so part of what it learned is specific to the training flows.
 - The robot in the slide figures is driven by a simple hand-written controller that uses information a real robot would not have. It is there to make the picture move, and is not a result.
 - A vortex that circles the robot forever is a feature of our simplified model. In real water it would break up. The failures of C0 are therefore more extreme than in reality.

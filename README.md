@@ -17,7 +17,7 @@ Python 3.10 or newer. With [uv](https://docs.astral.sh/uv/):
 uv venv --python 3.12
 uv pip install -e ".[dev]"           # simulator, rendering, tests
 uv pip install -e ".[dev,learn]"     # adds PyTorch, Stable-Baselines3 and sb3-contrib
-.venv/bin/python -m pytest           # 32 checks, under a minute
+.venv/bin/python -m pytest           # 42 checks, under a minute
 ```
 
 Plain `python -m venv .venv` followed by `pip install -e ".[dev]"` works as well. PyTorch is
@@ -38,6 +38,9 @@ cluster, and the CUDA 12.8 build does not run on its older GPUs (see the note in
 | `fsi_sim/data.py` | Reward-free trajectories for pretraining, and the layout of the dataset files |
 | `fsi_sim/models.py` | Stage I: force-prediction models (black box and structured variants) and baselines |
 | `fsi_sim/policy.py` | Stage II: what a learned policy sees (window of readings, or a frozen pretrained encoder) |
+| `fsi_sim/aux.py` | Stage II, other uses of the prediction task: start a recurrent policy from the predictor, or keep the prediction as an auxiliary task |
+| `fsi_sim/ns.py` | Second simulator: two-dimensional Navier-Stokes solver on the GPU with a free body (viscous flow) |
+| `fsi_sim/ns_env.py` | The same task in viscous flow, with its own flow families (wake, gusts, swinging cylinder, vortex pairs) |
 | `fsi_sim/render.py` | Figures and GIFs |
 | `scripts/demo.py` | Roll out a controller and save a GIF |
 | `scripts/calibrate.py` | Compare C0 and C4 over thrust limits and vortex strengths |
@@ -48,6 +51,9 @@ cluster, and the CUDA 12.8 build does not run on its older GPUs (see the note in
 | `scripts/train_policy.py` | Train one station-keeping policy with PPO |
 | `scripts/evaluate_policies.py` | Score every trained policy and C0 on the same episodes of every test level |
 | `scripts/summarise_policies.py`, `scripts/plot_policies.py` | Table and figures of the controller comparison |
+| `scripts/validate_ns.py`, `scripts/make_ns_bank.py`, `scripts/calibrate_ns.py`, `scripts/evaluate_ns.py` | Viscous flow: checks against the literature, developed flows that episodes start from, difficulty, scoring |
+| `scripts/slurm/` | Job scripts of the viscous-flow runs |
+| `runs/ns/` | Viscous flow: calibration, scores of the prediction models, training curves and scores of the policies |
 | `runs/calibration/` | Results of the difficulty calibration |
 | `runs/predictor/` | Scores of every trained prediction model (the weights are not in git) |
 | `runs/sensing/` | Scores of the prediction models trained with other sensor layouts |
@@ -83,6 +89,16 @@ Training a policy takes about an hour on one CPU core (3 million steps); the GPU
 .venv/bin/python scripts/plot_policies.py        # results/control.png, results/control_training.png
 ```
 
+The viscous-flow pipeline needs a GPU for every step (about 3 hours per policy on an A100):
+
+```bash
+.venv/bin/python scripts/make_ns_bank.py                                   # developed flows, data/ns_bank/
+.venv/bin/python scripts/make_dataset.py --suites ns-train ns-L1 --gpus 3 --out data/ns
+sbatch --gres=gpu:1 -c 4 scripts/slurm/ns_pred.sh ns-wake ns-train          # predictors, three seeds
+sbatch --gres=gpu:1 -c 3 scripts/slurm/ns_policy.sh C1-recurrent recurrent 0 ns-train 1500000
+.venv/bin/python scripts/evaluate_ns.py                                    # policies, C0 and the foresight planner
+```
+
 On the cluster, submit long runs with `sbatch` so they survive a closed session, for example
 `sbatch -p gpu --gres=gpu:1 -c 4 --wrap ".venv/bin/python scripts/train_predictor.py --kind blackbox"`.
 
@@ -113,4 +129,10 @@ less often than policies without pretraining on vortex streets, but not on the o
 A sensing experiment on the predictor shows that more surface sensors help only at short look-ahead, and
 that vortex pairs are both harder to predict in themselves and not reached by transfer.
 Policies trained on vortex pairs do beat C0 there, also on an encoder that never saw vortex pairs: the
-encoder transfers across flow families, the policy on top of it does not.
+encoder transfers across flow families, the policy on top of it does not; a policy trained on all
+families covers them, at about three times the training.
+
+A second simulator solves the Navier-Stokes equations (viscous flow, physically different flow
+families). There the prediction model still transfers across families, at a visible cost, but a policy
+on the frozen pretrained encoder is no better than a recurrent policy trained from scratch. Fine-tuning
+and an auxiliary prediction loss are being tested.
