@@ -1,0 +1,16 @@
+{
+ "features": "runs/ns/predictor/ns-all_s1/model.pt",
+ "name": "C2-all",
+ "seed": 1,
+ "suite": "ns-train",
+ "steps": 1500000.0,
+ "envs": 256,
+ "rollout": 64,
+ "lr": 0.0003,
+ "gamma": 0.98,
+ "bound": 6.0,
+ "fail_penalty": 150.0,
+ "eval_every": 10,
+ "threads": 2,
+ "out": "runs/ns/policy"
+}

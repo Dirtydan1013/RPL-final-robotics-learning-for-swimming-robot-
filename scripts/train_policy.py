@@ -7,7 +7,9 @@
 ``--features`` selects what the policy sees (see ``fsi_sim/policy.py``): a window of
 raw observations (C1), a frozen pretrained encoder (C2), ``random-encoder``, or
 ``recurrent``: the current observation only, to a policy with its own LSTM that PPO
-trains from scratch (needs ``sb3-contrib``).
+trains from scratch (needs ``sb3-contrib``).  With ``recurrent``, ``--init`` starts that
+LSTM from a Stage I predictor (fine-tuning) and ``--aux`` keeps the force prediction as an
+auxiliary task during training (see ``fsi_sim/aux.py``).
 Writes ``runs/policy/<name>_s<seed>/`` with ``policy.zip``, ``progress.csv`` and ``config.json``.
 """
 import argparse
@@ -41,6 +43,11 @@ def main():
                     help="if set, going beyond --bound ends the episode as a failure at this cost "
                          "(0: it only cuts the episode short); bound / (1 - gamma) is the cost of "
                          "staying at the bound for ever")
+    ap.add_argument("--init", default=None,
+                    help="recurrent only: model.pt of a predictor trained with --rnn lstm to start the LSTM from")
+    ap.add_argument("--aux", action="store_true",
+                    help="recurrent only: train the LSTM on the force prediction as well")
+    ap.add_argument("--aux-epochs", type=int, default=2, help="passes over a rollout for the auxiliary task")
     ap.add_argument("--eval-every", type=int, default=20, help="in policy updates")
     ap.add_argument("--threads", type=int, default=1, help="PyTorch CPU threads")
     ap.add_argument("--out", default="runs/policy")
@@ -57,8 +64,10 @@ def main():
     features = make_features(args.features, args.seed)
     env = make_env(args.suite, args.envs, seed=10_000 + args.seed, bound=args.bound,
                    fail_penalty=args.fail_penalty)
-    venv = VecNormalize(VecMonitor(SB3VecEnv(env, features)), norm_obs=False, norm_reward=True,
-                        gamma=args.gamma)
+    if (args.init or args.aux) and args.features != "recurrent":
+        ap.error("--init and --aux go with --features recurrent")
+    adapter = SB3VecEnv(env, features)
+    venv = VecNormalize(VecMonitor(adapter), norm_obs=False, norm_reward=True, gamma=args.gamma)
     common = dict(n_steps=args.rollout, batch_size=2048, n_epochs=5, learning_rate=args.lr,
                   gamma=args.gamma, gae_lambda=0.95, ent_coef=0.0, clip_range=0.2, seed=args.seed,
                   device="cpu", verbose=0)
@@ -66,8 +75,16 @@ def main():
     if args.features == "recurrent":
         # memory of the same size as the Stage I encoder, one for the actor and one for the critic
         from sb3_contrib import RecurrentPPO
-        model = RecurrentPPO("MlpLstmPolicy", venv, **common,
-                             policy_kwargs=dict(lstm_hidden_size=128, n_lstm_layers=1, **heads))
+        from fsi_sim import aux as A
+        from fsi_sim.models import load_predictor
+        model = (A.AuxRecurrentPPO if args.aux else RecurrentPPO)(
+            "MlpLstmPolicy", venv, **common, policy_kwargs=dict(lstm_hidden_size=128, n_lstm_layers=1, **heads))
+        predictor = load_predictor(args.init) if args.init else None
+        if predictor is not None:
+            A.init_from_predictor(model.policy, predictor)
+        if args.aux:
+            head = A.ForceHead.from_predictor(predictor) if predictor is not None else A.ForceHead(128)
+            model.setup_aux(adapter, head, epochs=args.aux_epochs)
     else:
         model = PPO("MlpPolicy", venv, **common, policy_kwargs=heads)
 
@@ -75,7 +92,7 @@ def main():
     val_suite = "ns-L1" if args.suite.startswith("ns-") else "L1"
     val_ctrl = PolicyController(model, make_features(args.features, args.seed))
     log = open(os.path.join(out, "progress.csv"), "w")
-    log.write("steps,seconds,train_return,val_rms,val_lost\n")
+    log.write("steps,seconds,train_return,val_rms,val_lost" + (",aux_loss" if args.aux else "") + "\n")
     t0, updates, total = time.time(), 0, int(args.steps)
     per_update = args.envs * args.rollout
     while model.num_timesteps < total:
@@ -84,7 +101,7 @@ def main():
         m = evaluate(val_ctrl, val_suite, n_episodes=32, seed=7)
         ret = np.mean([e["r"] for e in model.ep_info_buffer]) if model.ep_info_buffer else np.nan
         line = (f"{model.num_timesteps},{time.time() - t0:.0f},{ret:.2f},"
-                f"{m['rms'].mean():.4f},{m['lost'].mean():.3f}")
+                f"{m['rms'].mean():.4f},{m['lost'].mean():.3f}" + (f",{model.aux_loss:.4f}" if args.aux else ""))
         log.write(line + "\n")
         log.flush()
         print(line, flush=True)

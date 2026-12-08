@@ -59,8 +59,8 @@ class EncoderFeatures:
             torch.manual_seed(seed)
             predictor = M.ForcePredictor("blackbox", hidden)
             predictor.in_scale.copy_(torch.as_tensor(np.r_[OBS_SCALE[:10], OBS_SCALE[12:]]))
-        if predictor.kind != "blackbox":
-            raise ValueError("EncoderFeatures expects a black-box predictor")
+        if predictor.kind != "blackbox" or predictor.rnn != "gru":
+            raise ValueError("EncoderFeatures expects a black-box predictor with a GRU encoder")
         self.net = predictor.eval().cpu()
         for p in self.net.parameters():
             p.requires_grad_(False)

@@ -1,0 +1,16 @@
+{
+ "features": "recurrent",
+ "name": "C1-recurrent",
+ "seed": 2,
+ "suite": "ns-train",
+ "steps": 1500000.0,
+ "envs": 256,
+ "rollout": 64,
+ "lr": 0.0003,
+ "gamma": 0.98,
+ "bound": 6.0,
+ "fail_penalty": 150.0,
+ "eval_every": 10,
+ "threads": 2,
+ "out": "runs/ns/policy"
+}

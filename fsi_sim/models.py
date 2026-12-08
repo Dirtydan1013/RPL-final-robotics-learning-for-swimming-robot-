@@ -132,8 +132,13 @@ class SelfPressure(nn.Module):
 
 # ------------------------------------------------------------- force model
 class ForcePredictor(nn.Module):
-    def __init__(self, kind="blackbox", hidden=128, self_model=None, sensing="p8"):
+    def __init__(self, kind="blackbox", hidden=128, self_model=None, sensing="p8", rnn="gru"):
+        """``rnn``: ``"gru"`` or ``"lstm"`` for the encoder.  The LSTM version exists so that its
+        weights can start the memory of a recurrent policy (``fsi_sim/aux.py``)."""
         super().__init__()
+        if rnn not in ("gru", "lstm"):
+            raise ValueError("rnn must be 'gru' or 'lstm'")
+        self.rnn = rnn
         if sensing != "p8" and kind != "blackbox":
             raise ValueError("other sensor layouts are implemented for the black-box model only")
         self.sensing = sensing
@@ -156,7 +161,7 @@ class ForcePredictor(nn.Module):
         n_in = sum(self.groups) + 5 if kind in ("blackbox", "residual") else 15
         self.register_buffer("in_scale", torch.ones(n_in))
         self.register_buffer("f_scale", torch.ones(()))
-        self.enc = nn.GRU(n_in, hidden, batch_first=True)
+        self.enc = (nn.GRU if rnn == "gru" else nn.LSTM)(n_in, hidden, batch_first=True)
         self.bridge = nn.Sequential(nn.Linear(hidden, hidden), nn.Tanh())
         self.dec = nn.GRUCell(3, hidden)
         self.out = nn.Linear(hidden, 2)
@@ -234,7 +239,8 @@ def load_predictor(path, device="cpu"):
     """Rebuild a predictor saved by ``scripts/train_predictor.py`` (kinds without a
     separately fitted self-pressure module)."""
     ckpt = torch.load(path, map_location=device, weights_only=True)
-    model = ForcePredictor(ckpt["kind"], ckpt["hidden"], sensing=ckpt.get("sensing", "p8"))
+    model = ForcePredictor(ckpt["kind"], ckpt["hidden"], sensing=ckpt.get("sensing", "p8"),
+                           rnn=ckpt.get("rnn", "gru"))
     model.load_state_dict(ckpt["state"])
     return model.to(device).eval()
 

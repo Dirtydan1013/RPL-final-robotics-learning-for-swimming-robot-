@@ -33,6 +33,14 @@ class SB3VecEnv(VecEnv):
                          spaces.Box(-np.inf, np.inf, (n,), np.float32),
                          spaces.Box(-1.0, 1.0, (env.n_act,), np.float32))
         self._actions = None
+        self.record = None          # see start_recording()
+
+    def start_recording(self):
+        """Keep, for every step from now on, what the auxiliary force prediction of
+        ``fsi_sim/aux.py`` needs besides the observations: the action as applied, the force
+        of the water after the step (body frame of that instant) and whether the episode
+        ended.  The trainer empties the lists after every rollout."""
+        self.record = {"action": [], "force": [], "done": []}
 
     def reset(self):
         seed = self._seeds[0] if getattr(self, "_seeds", None) else None
@@ -50,6 +58,13 @@ class SB3VecEnv(VecEnv):
         obs, reward, terminated, truncated, info = self.env.step(self._actions)
         done = terminated | truncated
         rows = np.flatnonzero(done)
+        if self.record is not None:
+            # rows that ended were restarted already: their entries are of no use and every
+            # window that contains them is left out
+            f = (info["F_vortex"] + info["F_drag"]) * np.exp(-1j * self.env.psi)
+            self.record["action"].append(self.env.prev_action.copy())
+            self.record["force"].append(np.stack([f.real, f.imag], -1).astype(np.float32))
+            self.record["done"].append(done.copy())
         infos = [{"distance": float(d)} for d in info["distance"]]
         if self.features is None:
             out, final = obs, info.get("final_obs")

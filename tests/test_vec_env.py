@@ -333,3 +333,33 @@ def test_extra_surface_sensors_agree_with_the_observation():
     model.fit_scales(d)
     pred, target = model(d, 6, 10)
     assert model.enc.input_size == 29 and pred.shape == target.shape
+
+
+def test_recurrent_policy_started_from_a_predictor_and_auxiliary_task():
+    """The memory of a policy started from a Stage I predictor is that predictor's encoder,
+    and the auxiliary force prediction trains through it without disturbing a rollout."""
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("sb3_contrib")
+    from stable_baselines3.common.vec_env import VecMonitor
+    from fsi_sim import aux as A, models as M
+    from fsi_sim.policy import OBS_SCALE, make_features
+    from fsi_sim.sb3 import SB3VecEnv
+    torch.manual_seed(0)
+    predictor = M.ForcePredictor("blackbox", hidden=16, rnn="lstm")
+    predictor.in_scale.copy_(torch.rand(13) + 0.5)
+    adapter = SB3VecEnv(make_env("train", 8, seed=0, max_steps=20), make_features("recurrent"))
+    model = A.AuxRecurrentPPO("MlpLstmPolicy", VecMonitor(adapter), n_steps=32, batch_size=64, n_epochs=1,
+                              policy_kwargs=dict(lstm_hidden_size=16, n_lstm_layers=1), device="cpu", seed=0)
+    A.init_from_predictor(model.policy, predictor)
+    obs = torch.randn(5, 3, 15)
+    obs[..., 10:12] = 0.0                                 # the predictor does not read the target vector
+    want, _ = predictor.enc(obs[..., A.ONBOARD].transpose(0, 1) / predictor.in_scale)
+    got, _ = model.policy.lstm_actor(obs / torch.as_tensor(OBS_SCALE))
+    assert torch.allclose(got, want.transpose(0, 1), atol=1e-5)
+
+    model.setup_aux(adapter, A.ForceHead.from_predictor(predictor), horizon=6, epochs=1, batch_envs=4)
+    before = [p.detach().clone() for p in model.policy.lstm_actor.parameters()]
+    model.learn(64)                                       # two rollouts; episodes end inside them
+    assert np.isfinite(model.aux_loss)
+    assert not adapter.record["done"]                     # emptied after every rollout
+    assert any(not torch.equal(a, b) for a, b in zip(before, model.policy.lstm_actor.parameters()))
