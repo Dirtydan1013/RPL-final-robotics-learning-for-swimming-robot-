@@ -113,8 +113,9 @@ On the cluster, submit long runs with `sbatch` so they survive a closed session,
 never writes over an existing run: `--resume` continues it from the last checkpoint, `--overwrite`
 starts again. The environments and random streams start afresh on resuming, so a resumed run is not
 bit-identical to an uninterrupted one. `sh scripts/check_resume.sh` checks all of this in about a
-minute on CPU; **it has not been run yet** (the change was made while the cluster was down), so run
-it once before relying on `--resume`.
+minute on CPU and passes (recurrent, recurrent with the auxiliary loss, window). It uses the
+point-vortex flows and 1,024 steps: it shows that a run stops, refuses and resumes as intended, not
+that a long resumed run learns like an uninterrupted one, and it does not cover `--init`.
 
 ### Moving to another machine
 
@@ -130,11 +131,14 @@ Git holds the code, the scores and the training curves. It does not hold:
   Episodes start from these snapshots. Another GPU will not reproduce them bit for bit, so a rebuilt
   bank gives slightly different test episodes.
 - **PyTorch build.** `pyproject.toml` pins the CUDA 12.6 wheels because of the old driver and the old
-  GPUs (V100, GTX 1080 Ti) of the cluster this was developed on. On newer hardware change the index
-  in `[tool.uv.sources]` and the `+cu126` pins in `requirements-lock.txt`.
-- **Job scripts.** `scripts/slurm/ns_policy.sh` and `ns_pred.sh` run one job on one GPU and work
-  anywhere with Slurm. `scripts/slurm/ns_rl_node02*.sh` pack several runs onto one node with one A100
-  and two V100 cards and are specific to that node.
+  GPUs (V100, GTX 1080 Ti) of the cluster this was developed on. They also run on newer hardware
+  (checked on an RTX 3090 with driver 595), so keep them: saved policies are pickles of these
+  versions. Change the index in `[tool.uv.sources]` and the `+cu126` pins in `requirements-lock.txt`
+  only if a GPU needs a newer build.
+- **Job scripts.** `scripts/slurm/ns_policy.sh` and `ns_pred.sh` run one job on one GPU. They are plain
+  shell scripts: submit them with `sbatch`, or without Slurm run them with `sh` from the repository
+  root under `nohup` or `tmux`. `scripts/slurm/ns_rl_node02*.sh` pack several runs onto one node with
+  one A100 and two V100 cards and are specific to that node.
 - **Speed to expect.** 256 copies of the viscous solver on one A100: about 300 environment steps per
   second, so 1.5 million steps take about 1.5 hours of solver time and about 3 hours with PPO and
   validation. A run that is much slower on better hardware is probably not using the GPU.

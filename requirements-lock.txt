@@ -1,8 +1,14 @@
 # Exact versions of the environment all results in runs/ were produced with (Python 3.12,
 # CUDA 12.6 build of PyTorch).  pyproject.toml gives only lower bounds; to rebuild this
-# environment:  uv pip install -r requirements-lock.txt --extra-index-url https://download.pytorch.org/whl/cu126
-# and then     uv pip install -e . --no-deps
-# On a GPU or driver that needs another CUDA build, change the +cu126 pins and the index (see README).
+# environment:
+#   uv venv --python 3.12
+#   uv pip install -r requirements-lock.txt --extra-index-url https://download.pytorch.org/whl/cu126 --index-strategy unsafe-best-match
+#   uv pip install -e . --no-deps
+# --index-strategy is needed: the PyTorch index also carries some of the other packages, in other
+# versions, and uv otherwise stops at the first index that knows a package.  If a download from
+# pypi.nvidia.com times out, repeat with UV_HTTP_TIMEOUT=600.  Checked on a second machine
+# (RTX 3090, driver 595): the result is identical to this list, and the CUDA 12.6 build runs there.
+# Only on a GPU or driver that this build does not support, change the +cu126 pins and the index.
 cloudpickle==3.1.2
 contourpy==1.4.0
 cuda-bindings==12.9.10
