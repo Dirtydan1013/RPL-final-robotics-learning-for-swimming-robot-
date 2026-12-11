@@ -108,7 +108,7 @@ def collect(suite="train", n_episodes=64, seed=0, strength=STRENGTH, vortices=Fa
     def log(obs):
         nonlocal inside
         info = env.privileged()
-        inside = inside & (info["distance"] <= env.bound) & ~getattr(env, "dead", False)
+        inside = inside & (info["distance"] <= env.bound) & ~np.asarray(getattr(env, "dead", False))
         rec["valid"].append(inside.copy())
         rot = np.exp(-1j * env.psi)
         rec["obs"].append(obs)
