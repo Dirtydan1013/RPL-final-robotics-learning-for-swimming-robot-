@@ -11,6 +11,10 @@ runs/*
 !runs/sensing/
 !runs/ns/
 runs/ns/**/policy.zip
+# checkpoint state beside policy.zip, and files caught half-written
+runs/**/state.pt
+runs/**/policy.new.zip
+runs/**/state.new
 runs/ns/**/model.pt
 runs/policy/**/policy.zip
 runs/policy/*.out

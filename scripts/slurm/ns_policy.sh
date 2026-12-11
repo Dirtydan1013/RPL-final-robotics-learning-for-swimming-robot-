@@ -2,6 +2,8 @@
 # One policy in viscous flow, on one GPU (the flow solver) and a few CPU cores (PPO).
 #   sbatch --gres=gpu:1 -c 3 scripts/slurm/ns_policy.sh <name> <features> <seed> <suite> <steps> [more options]
 # e.g.  ... C1-ft-aux recurrent 0 ns-train 1500000 --init runs/ns/predictor/ns-all-lstm_s0/model.pt --aux
+# Add --resume to continue a run that was cut off (the same line then also works for a first
+# submission); without it, or --overwrite, an existing run is not written over.
 # Leaving the bounds is a failure that costs what staying at the bound for ever would,
 # bound / (1 - gamma) = 3 / 0.02.  Without it nothing anchors the value of the states at the
 # bound (the episode is merely cut short there) and no policy had learned to hold station
