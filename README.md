@@ -9,7 +9,7 @@ use it to learn station keeping.
   [beamer/rpl/companion_notes.md](beamer/rpl/companion_notes.md)
 - Slides: the proposal deck in [beamer/rpl/](beamer/rpl/) and the final deck, covering both simulators,
   in [beamer/final/](beamer/final/) (`main.pdf` in each; figures are drawn by the scripts in `figure/`).
-- The proposal text is kept outside this repository.
+- The proposal: [proposal.md](proposal.md) (revised, 11 November); the first draft is kept as [proposal_v1.md](proposal_v1.md).
 
 ## Setup
 
