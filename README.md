@@ -24,6 +24,11 @@ Plain `python -m venv .venv` followed by `pip install -e ".[dev]"` works as well
 taken from the CUDA 12.6 wheel index: the default build is too new for the GPU driver on our
 cluster, and the CUDA 12.8 build does not run on its older GPUs (see the note in `pyproject.toml`).
 
+`pyproject.toml` gives lower bounds only. The exact versions every result in `runs/` was produced
+with are in `requirements-lock.txt` (Python 3.12, PyTorch 2.14.1 for CUDA 12.6, Stable-Baselines3
+and sb3-contrib 2.9.2, NumPy 2.5.4); the top of that file says how to install from it. Saved
+policies (`policy.zip`) are pickles, so load them with these versions.
+
 ## What is in the repository
 
 | Path | Contents |
@@ -102,6 +107,36 @@ sbatch --gres=gpu:1 -c 3 scripts/slurm/ns_policy.sh C1-recurrent recurrent 0 ns-
 On the cluster, submit long runs with `sbatch` so they survive a closed session, for example
 `sbatch -p gpu --gres=gpu:1 -c 4 --wrap ".venv/bin/python scripts/train_predictor.py --kind blackbox"`.
 
+`scripts/train_policy.py` writes a checkpoint at every validation (`policy.zip` and `state.pt`) and
+never writes over an existing run: `--resume` continues it from the last checkpoint, `--overwrite`
+starts again. The environments and random streams start afresh on resuming, so a resumed run is not
+bit-identical to an uninterrupted one. `sh scripts/check_resume.sh` checks all of this in about a
+minute on CPU; **it has not been run yet** (the change was made while the cluster was down), so run
+it once before relying on `--resume`.
+
+### Moving to another machine
+
+Git holds the code, the scores and the training curves. It does not hold:
+
+| What | Size | Without it |
+| --- | --- | --- |
+| trained weights (`runs/**/model.pt`, `runs/**/policy.zip`; 91 predictors, 96 policies) | 0.2 GB | everything has to be trained again; fine-tuning needs `runs/ns/predictor/ns-all-lstm_s*/model.pt` |
+| developed viscous flows (`data/ns_bank/`) | 4.8 GB | can be rebuilt with `scripts/make_ns_bank.py`, but see below |
+| datasets (`data/` otherwise) | 1.7 GB | rebuilt with `scripts/make_dataset.py`; the point-vortex sets take minutes on CPU |
+
+- **Copy `data/ns_bank/`, do not rebuild it, if new results are to be compared with the old ones.**
+  Episodes start from these snapshots. Another GPU will not reproduce them bit for bit, so a rebuilt
+  bank gives slightly different test episodes.
+- **PyTorch build.** `pyproject.toml` pins the CUDA 12.6 wheels because of the old driver and the old
+  GPUs (V100, GTX 1080 Ti) of the cluster this was developed on. On newer hardware change the index
+  in `[tool.uv.sources]` and the `+cu126` pins in `requirements-lock.txt`.
+- **Job scripts.** `scripts/slurm/ns_policy.sh` and `ns_pred.sh` run one job on one GPU and work
+  anywhere with Slurm. `scripts/slurm/ns_rl_node02*.sh` pack several runs onto one node with one A100
+  and two V100 cards and are specific to that node.
+- **Speed to expect.** 256 copies of the viscous solver on one A100: about 300 environment steps per
+  second, so 1.5 million steps take about 1.5 hours of solver time and about 3 hours with PPO and
+  validation. A run that is much slower on better hardware is probably not using the GPU.
+
 Minimal use from Python:
 
 ```python
@@ -135,4 +170,6 @@ families covers them, at about three times the training.
 A second simulator solves the Navier-Stokes equations (viscous flow, physically different flow
 families). There the prediction model still transfers across families, at a visible cost, but a policy
 on the frozen pretrained encoder is no better than a recurrent policy trained from scratch. Fine-tuning
-and an auxiliary prediction loss are being tested.
+and an auxiliary prediction loss were started (`C1-ft`, `C1-aux`, `C1-ft-aux` in `runs/ns/policy`) and
+cut off between 0.33 and 0.82 million of 1.5 million steps: up to there none learns faster than the
+model-free policy, and they have not been scored on the test levels. They need to be run again.
