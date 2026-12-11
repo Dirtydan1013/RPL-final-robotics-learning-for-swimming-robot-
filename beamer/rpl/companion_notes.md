@@ -182,7 +182,7 @@ Prediction across families (`runs/ns/predictor`, 3 seeds; relative force error 3
 | pairs | 1.08 | 0.75 | 0.55 | 0.55 | 0.82 | 0.52 | 0.52 |
 
 - **Here a family that was not in the training data costs.** Models that never saw a wake score 0.32 to 0.52 on it, the one that did 0.20. In the point-vortex simulator the same comparison showed a much smaller gap, which fits the premise that its families are one physics.
-- **Transfer is still far better than not sensing.** Except on vortex pairs, the worst cross-family model halves the error of "the force stays the same".
+- **Transfer is still far better than not sensing.** Except on vortex pairs, the worst cross-family model roughly halves the error of "the force stays the same" (the weakest case is the wake outside the range, 0.47 against 0.89).
 - **One model can cover all four families.** Trained on all of them it matches or beats each specialist.
 - **Vortex pairs are hard in themselves**, as in the point-vortex simulator: the model trained on them reaches only 0.52.
 
@@ -218,13 +218,39 @@ Training the policy on all four families (1 seed each, same number of steps; `C1
 - **At the same number of steps, mixed training trades one family against another**: better on gusts, worse on the training wake and on the swinging cylinder, and still behind C0 on vortex pairs. In the point-vortex simulator it took three times the training to recover the specialists' level; we have not tried longer training here. One seed, so read it as a direction only.
 - **Frozen encoder and model-free are about level under mixed training too.**
 
+The prediction task inside the policy (`fsi_sim/aux.py`, runs `C1-ft`, `C1-aux`, `C1-ft-aux` in `runs/ns/policy`). Three variants of the model-free recurrent policy, 3 seeds each, trained on the wake: *fine-tuning* starts the policy's LSTM from a pretrained LSTM predictor (all four families) and PPO then trains everything; *auxiliary loss* starts from scratch and, after every PPO update, also trains the LSTM to predict the next 12 forces; *both* combines them. **All nine runs were cancelled on 8 December between 0.33 and 0.82 million of the planned 1.5 million steps, and none was scored on the test levels.** What exists is the validation error during training (position error on 32 fixed wake episodes; range over the seeds still running at that step, with their number in brackets):
+
+| Steps | Model-free (finished) | Fine-tuning | Auxiliary loss | Both |
+| --- | --- | --- | --- | --- |
+| 0.33M | 0.28 to 0.31 (3) | 0.30 to 0.41 (3) | 0.45 to 0.48 (3) | 0.53 to 0.65 (3) |
+| 0.49M | 0.13 to 0.15 (3) | 0.18 to 0.19 (2) | 0.33 to 0.37 (2) | 0.23 to 0.33 (3) |
+| 0.66M | 0.09 to 0.10 (3) | 0.12 to 0.14 (2) | 0.23 (1) | 0.17 (1) |
+| 0.82M | 0.07 to 0.09 (3) | 0.09 (1) | no run left | 0.13 (1) |
+
+- **Up to where they stopped, none of the three learns faster than the model-free policy.** Fine-tuning is the closest, the auxiliary loss alone the slowest.
+- **Nothing can be said about the final error or about the other flow families.** The curves were still falling, and the later rows rest on one or two seeds. Whether the auxiliary task makes the policy carry over better to gusts, the swinging cylinder or vortex pairs is the question these runs were meant to answer, and it is open.
+- Why the auxiliary loss is slower early on is not known. One guess, not tested: the gradients of the prediction task disturb the LSTM while the policy is still learning to hold station at all.
+- To finish them: `scripts/train_policy.py --resume` continues from the saved `policy.zip` files (which are not in git). For these nine the reward normalisation and the auxiliary head were not saved, so a resumed curve has a seam; running them again from the start is cleaner. A run took 3 to 6 hours for 1.5 million steps depending on the card, so the nine cost roughly 40 GPU hours on the cluster they ran on (four on A100 and V100 cards, five on GTX 1080 Ti).
+
 What we conclude from the viscous simulator so far, and what we do not:
 
 - The prediction task works and its representation transfers across physically different families at a visible but moderate cost.
 - Using that representation as a frozen input to the policy does not help control here. The cleanest reading is that a recurrent policy learns what it needs from the reward alone, because the flow at this Reynolds number is regular enough.
-- This does not show that prediction is useless for control. We tested one way of using it. Two others are running (`fsi_sim/aux.py`): starting the policy's own memory from the pretrained predictor and training on (fine-tuning), and keeping the force prediction as an auxiliary task during policy training.
+- This does not show that prediction is useless for control. We finished testing one way of using it. Two others (fine-tuning the policy's own memory from the pretrained predictor, and keeping the force prediction as an auxiliary task) were interrupted half-way, see above: so far they learn no faster, and their final error and their behaviour on other families are unknown.
 - Possible reasons why the frozen encoder falls behind, none of them tested: it keeps what force prediction needs, which may not be what the controller needs; the policy on top has no memory of its own to make up for it; and it was trained on exploration data, not on the states a station-keeping policy visits.
 - Limits: two dimensions, Reynolds number 200, a cylinder with an ideal thruster, no sensor noise, 3 seeds, one training length. The reward differs from the point-vortex runs in one respect: leaving the bounds counts as a failure with a cost. Without it, no policy held station in the first 330 thousand steps, because a stream carries an idle robot out in about 15 steps.
+
+Where next. Three routes were discussed for using prediction beyond a frozen encoder:
+
+| Route | Idea | Where it stands | Cost and risk |
+| --- | --- | --- | --- |
+| 1. Prediction inside the policy | fine-tuning, or the force prediction as an auxiliary loss | interrupted, see above | cheap: run again, then score on the other families |
+| 2. Longer history, more memory | let the policy read the sensor history itself | done: this is the model-free recurrent policy, 0.069 against the planner's 0.061 on the wake | little room left; a transformer is unlikely to help on 200-step episodes, and the remaining gaps (gusts, wake outside the range) look like a matter of training data |
+| 3. Learned world model (Dreamer) | learn the dynamics, train the policy in imagined rollouts | not started | one to two weeks of work; imagined rollouts drift (our predictor's error is 0.2 to 0.5 after 3 time units) |
+
+- Route 2 is already our baseline, so it is not a separate experiment.
+- Route 3 is the only one that attacks the cost of the solver (about 300 environment steps per second on an A100). What it can buy is fewer solver steps, not a lower final error.
+- Order agreed: finish route 1 first. If it shows a real benefit in final error, learning speed or on other families, go on to route 3; if all three are level with model-free, report that before starting anything larger.
 
 Things to be honest about if asked:
 

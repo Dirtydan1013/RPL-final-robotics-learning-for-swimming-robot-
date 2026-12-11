@@ -1,0 +1,19 @@
+{
+ "features": "recurrent",
+ "name": "C1-ft",
+ "seed": 2,
+ "suite": "ns-train",
+ "steps": 1500000.0,
+ "envs": 256,
+ "rollout": 64,
+ "lr": 0.0003,
+ "gamma": 0.98,
+ "bound": 6.0,
+ "fail_penalty": 150.0,
+ "init": "runs/ns/predictor/ns-all-lstm_s2/model.pt",
+ "aux": false,
+ "aux_epochs": 2,
+ "eval_every": 10,
+ "threads": 2,
+ "out": "runs/ns/policy"
+}
