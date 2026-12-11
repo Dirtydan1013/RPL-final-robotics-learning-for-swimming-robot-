@@ -1,0 +1,477 @@
+\documentclass[aspectratio=169]{beamer}
+
+\input{setting/userpackage}
+\input{setting/command}
+\input{setting/layouts}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usetikzlibrary{arrows.meta}
+
+% Lower note: grey, right-aligned in the bottom-right corner, no rule (as in beamer/rpl).
+\renewcommand{\footline}[1]{%
+  \ifblank{#1}{}{%
+    \begin{tikzpicture}[remember picture,overlay]
+      \node[anchor=south east,inner sep=0pt,align=right,font=\scriptsize,text=black!50,
+            text width={\paperwidth-1.0cm}]
+        at ($(current page.south east)+(-0.5cm,0.62cm)$) {#1};
+    \end{tikzpicture}%
+  }%
+}
+\newcommand{\keybox}[1]{%
+  \setbeamercolor{block body}{bg=mqteal!10,fg=black}%
+  \begin{beamercolorbox}[rounded=true,sep=0.35em,wd=\textwidth]{block body}\small #1\end{beamercolorbox}}
+\newcommand{\hl}[1]{\textbf{\textcolor{mqdeepteal}{#1}}}
+\newcommand{\warn}[1]{\textbf{\textcolor{mqmagenta}{#1}}}
+% a figure a little wider than the text block, centred on the slide
+\newcommand{\widefig}[2][15.2cm]{\par\noindent\makebox[\textwidth][c]{\includegraphics[width=#1]{#2}}\par}
+\newcommand{\tightlist}{\setlength{\itemsep}{0.22em}\setlength{\parskip}{0pt}}
+
+\title[RPL Final Project]{A Body-Centric Fluid--Structure Interaction Model\\that Transfers Across Flows}
+\subtitle{Results in two simulators: point vortices and Navier--Stokes}
+\author{Group 1}
+\date{\today}
+
+\begin{document}
+
+\begin{frame}[plain]
+  \titlepage
+\end{frame}
+
+% =====================================================================
+\begin{gmframe}[{The proposal's hypothesis: separate the pressure the robot causes itself from the pressure the flow causes.}]
+  {Question and setup}
+  {Does predicting the water's force from on-body sensing help a robot hold its position?}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.52\textwidth}
+      \begin{itemize}
+        \setlength{\itemsep}{0.25em}
+        \item \hl{Robot.} A free cylinder with 8 surface pressure sensors, an accelerometer and
+          its own commands. It cannot see the flow.
+        \item \hl{Task.} Hold a target position. Reward: $-\,\text{distance} - 0.01\,|\text{action}|^2$.
+        \item \hl{Stage I.} A GRU reads the sensor history and predicts the water force over the
+          next 12 steps. No reward needed.
+        \item \hl{Stage II.} PPO trains a policy on the frozen encoder.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{figure/sim_strip.png}\\[0.02cm]
+      {\scriptsize Point-vortex simulator. Arrows: water force (black), thrust (green).}
+    \end{column}
+  \end{columns}
+  \vfill
+  \keybox{\hl{Part 1:} point vortices in ideal flow, experiments complete.\quad
+    \hl{Part 2:} 2D Navier--Stokes at Reynolds number 200, main results complete,
+    follow-up runs partial.}
+  \vspace{0.8cm}
+\end{gmframe}
+
+% =====================================================================
+\begin{gmframe}[{Dots: vortices, white counter-clockwise, black clockwise. Lines: streamlines. Colour: pressure.}]
+  {Point-vortex flows}
+  {Part 1 uses three arrangements of ideal vortices: one for training, two held out for testing}
+  \vspace{-0.15cm}
+  {\footnotesize
+  \begin{tabular}{@{}>{\centering\arraybackslash}p{0.315\textwidth}@{\hspace{0.0275\textwidth}}
+                  >{\centering\arraybackslash}p{0.315\textwidth}@{\hspace{0.0275\textwidth}}
+                  >{\centering\arraybackslash}p{0.315\textwidth}@{}}
+    \includegraphics[width=0.86\linewidth]{figure/flow_karman.png} &
+    \includegraphics[width=0.86\linewidth]{figure/flow_gas.png} &
+    \includegraphics[width=0.86\linewidth]{figure/flow_dipoles.png}\\[0.02cm]
+    \hl{Train: vortex street} & \warn{Test: random vortices} & \warn{Test: vortex pairs}\\[-0.02cm]
+    two staggered rows carried past the robot by a stream &
+    32 vortices scattered at random in a stream &
+    8 pairs that drive themselves at the robot in still water\\
+  \end{tabular}}
+  \vfill
+  \keybox{\hl{Point vortex:} an idealised whirlpool with all its spin at one point. The water has
+    no friction, so vortices never fade, merge or appear; they only carry each other around.}
+  \vspace{0.8cm}
+\end{gmframe}
+
+% =====================================================================
+\begin{gmframe}[{C1 memory was added after the proposal. C2 also has a control whose encoder was never trained.}]
+  {The controllers}
+  {Five controllers, from purely reactive to fully informed; each step up changes one thing}
+  {\footnotesize
+  \renewcommand{\arraystretch}{1.55}
+  \begin{tabular}{@{}>{\leavevmode\bfseries\color{mqdeepteal}}p{1.75cm}
+                  >{\raggedright\arraybackslash}p{7.5cm}
+                  >{\raggedright\arraybackslash}p{5.1cm}@{}}
+    \toprule
+    & \textbf{What it is} & \textbf{What it tells us}\\
+    \midrule
+    C0 & PD with a disturbance observer; no learning & Floor: reacting after the push\\
+    C1 window & PPO from scratch on the last 8 sensor readings & No memory, no pretraining\\
+    C1 memory & PPO from scratch with its own LSTM & Is memory alone enough?\\
+    C2 & PPO on a frozen GRU pretrained to predict the force & Does pretraining help?\\
+    C3 & As C2, with the self-induced pressure removed first & Does removing it help? \warn{Not trained}\\
+    C4 & Planner that sees the true flow & Ceiling: roughly the best possible\\
+    \bottomrule
+  \end{tabular}}
+  \vfill
+  \keybox{\hl{Why no C3 policy.} Its encoder predicted the force no better than the black-box
+    encoder of C2 (Part~1:~prediction), so there was nothing for a policy to gain from it.}
+  \vspace{0.8cm}
+\end{gmframe}
+
+% =====================================================================
+\begin{gmframe}
+  {Part 1: experimental design}
+  {Point-vortex simulator: train on a vortex street, test on flows the robot never saw}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.47\textwidth}
+      {\scriptsize
+      \begin{tabular}{@{}>{\centering\arraybackslash}p{0.31\linewidth}@{\hspace{0.035\linewidth}}
+                      >{\centering\arraybackslash}p{0.31\linewidth}@{\hspace{0.035\linewidth}}
+                      >{\centering\arraybackslash}p{0.31\linewidth}@{}}
+        \includegraphics[width=\linewidth]{figure/flow_karman.png} &
+        \includegraphics[width=\linewidth]{figure/flow_gas.png} &
+        \includegraphics[width=\linewidth]{figure/flow_dipoles.png}\\[-0.05cm]
+        \hl{Train:} street & \warn{Test:} random & \warn{Test:} pairs\\
+      \end{tabular}}
+      \par\vspace{0.2cm}
+      {\footnotesize
+      \renewcommand{\arraystretch}{1.2}
+      \begin{tabular}{@{}>{\leavevmode\bfseries\color{mqdeepteal}}p{0.5cm}p{6.1cm}@{}}
+        \toprule
+        L1 & vortex street, new draws from the training range\\
+        L2 & vortex street outside the training range\\
+        L3 & another family: random vortices; vortex pairs\\
+        \bottomrule
+      \end{tabular}}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      {\footnotesize
+      \renewcommand{\arraystretch}{1.25}
+      \begin{tabular}{@{}>{\leavevmode\bfseries}p{1.7cm}>{\raggedright\arraybackslash}p{5.55cm}@{}}
+        \toprule
+        C0 & reactive: PD + disturbance observer\\
+        C1 window & PPO on the last 8 readings\\
+        C1 memory & PPO with its own LSTM, no pretraining\\
+        C2 & PPO on a frozen GRU encoder: pretrained, or never trained as a control\\
+        C4 & planner that sees the true flow\\
+        \bottomrule
+      \end{tabular}}
+    \end{column}
+  \end{columns}
+  \vfill
+  \keybox{\hl{Protocol.} Prediction: 4{,}096 training episodes, 512 per test level.
+    Control: PPO for 3.3M steps on the street only. Three seeds; every controller is scored on
+    the same 256 episodes per level. \hl{Swept away:} more than 3 units (6 body radii) from the target.}
+  \vspace{0.8cm}
+\end{gmframe}
+
+% =====================================================================
+\begin{gmframe}[{Sensing test: 32 pressure and 32 flow-speed sensors cut the error by a third at 0.25 time units and not at all at 3.}]
+  {Part 1: prediction}
+  {The force is predictable; separating the robot's own signal adds nothing}
+  \vspace{-0.1cm}
+  \widefig{figure/pv_prediction.png}
+  \vspace{-0.05cm}
+  {\footnotesize
+  \begin{itemize}
+    \tightlist
+    \item \hl{It predicts.} One step ahead on L1: 35\% of the typical force, against 58\% for a
+      constant force.
+    \item \hl{Unseen flows are harder.} On vortex pairs it is worse than no flow sensing beyond
+      one time unit.
+    \item \warn{Hypothesis not supported.} Removing the self-induced pressure, even exactly, gains nothing.
+  \end{itemize}}
+  \vspace{0.75cm}
+\end{gmframe}
+
+% =====================================================================
+\begin{gmframe}[{While holding, learned policies are less precise than C4: 0.10 against 0.04.}]
+  {Part 1: control}
+  {A pretrained encoder makes policies more reliable on vortex streets, and only there}
+  \vspace{-0.1cm}
+  \widefig{figure/pv_control.png}
+  \vspace{-0.05cm}
+  {\footnotesize
+  \begin{itemize}
+    \tightlist
+    \item \hl{Streets.} Pretrained encoder against the same one never trained: 0.5\% vs 2.1\% on L1,
+      7.8\% vs 17\% on L2.
+    \item \hl{Other families.} No gain on random vortices; on vortex pairs no learned policy beats C0.
+    \item \hl{Own memory.} With 3 times the steps: 1.4\% on L1, still 10.4\% on L2. Pretraining
+      mostly saves training.
+  \end{itemize}}
+  \vspace{0.75cm}
+\end{gmframe}
+
+% =====================================================================
+\begin{gmframe}[{Error: position error while holding. 256 test episodes per level, 3 seeds. All: the three families together.}]
+  {Part 1: what transfers}
+  {The encoder carries over to a new flow family; the policy has to be trained on it}
+  \begin{columns}[t,onlytextwidth]
+    \begin{column}{0.51\textwidth}
+      \hl{Scored on vortex pairs}\\[0.08cm]
+      {\footnotesize
+      \renewcommand{\arraystretch}{1.22}\setlength{\tabcolsep}{3.5pt}
+      \begin{tabular}{@{}p{1.95cm}p{2.25cm}p{1.75cm}r@{}}
+        \toprule
+        & \textbf{Encoder saw} & \textbf{Policy saw} & \textbf{Error}\\
+        \midrule
+        C0, reactive & & & 0.157\\
+        C2 & street + random & street & 0.218\\
+        Own memory & & pairs & 0.181\\
+        C2 & street + random & pairs & \textbf{0.137}\\
+        C2 & pairs & pairs & \textbf{0.129}\\
+        \bottomrule
+      \end{tabular}}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \hl{One policy for every family}\\[0.08cm]
+      {\footnotesize
+      \renewcommand{\arraystretch}{1.22}\setlength{\tabcolsep}{4pt}
+      \begin{tabular}{@{}p{3.05cm}rrr@{}}
+        \toprule
+        & \multicolumn{2}{c}{\textbf{Swept away}} & \textbf{Error}\\
+        \textbf{Policy trained on} & L1 & L2 & pairs\\
+        \midrule
+        C2, street & 0.4\% & 7.9\% & 0.218\\
+        C2, pairs & 5.3\% & 24.2\% & 0.137\\
+        C2, all, 3.3M steps & 2.0\% & 12.9\% & 0.195\\
+        C2, all, 10M steps & 1.8\% & 12.4\% & 0.154\\
+        Own memory, all, 10M & 4.6\% & 19.4\% & 0.150\\
+        \bottomrule
+      \end{tabular}}
+    \end{column}
+  \end{columns}
+  \vfill
+  \keybox{An encoder that never saw vortex pairs is nearly as good a basis as one pretrained on
+    them. A single policy trained on all families covers them at about three times the training.}
+  \vspace{0.8cm}
+\end{gmframe}
+
+% =====================================================================
+\begin{gmframe}
+  {Part 1: conclusions}
+  {What the point-vortex experiments show, and why they are the easy case}
+  \begin{columns}[t,onlytextwidth]
+    \begin{column}{0.49\textwidth}
+      \hl{Findings}
+      \begin{enumerate}
+        \setlength{\itemsep}{0.15em}
+        \item Force prediction from on-body sensing works and degrades in unseen flows.
+        \item Removing the self-induced pressure adds nothing over a black-box GRU.
+        \item A frozen pretrained encoder helps on streets; mostly it saves training.
+        \item The encoder is reusable across families; the policy must see the family.
+      \end{enumerate}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \warn{Caveat}
+      \begin{itemize}
+        \setlength{\itemsep}{0.15em}
+        \item The three families are one physics, the frictionless limit: a uniform stream plus
+          ideal point vortices.
+        \item A few numbers describe the whole flow, so a shared representation exists by
+          construction.
+        \item In real water the body sheds its own vortices, and vortices spread, merge and
+          break up.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \vfill
+  \keybox{Part 1 shows transfer between vortex arrangements, not between physically different
+    flows. Part 2 repeats both stages in a viscous solver to test that.}
+  \vspace{0.8cm}
+\end{gmframe}
+
+% =====================================================================
+\begin{gmframe}[{Colour: vorticity. Grey: obstacle upstream. Black: the robot, held on its target (+) by C0. The box repeats sideways, which raises the drag.}]
+  {Part 2: the simulator}
+  {A 2D Navier--Stokes solver in which the flow families differ physically}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.45\textwidth}
+      \begin{itemize}
+        \setlength{\itemsep}{0.3em}
+        \item \hl{Solver.} Fourier pseudo-spectral, Reynolds number 200, 24 grid cells per body
+          diameter, no turbulence model.
+        \item \hl{Bodies.} Volume penalisation. The robot moves freely under the water force and
+          its own thrust.
+        \item \hl{Speed.} 256 copies on one GPU, about 300 environment steps per second.
+        \item \hl{Checks.} Fixed cylinder: Strouhal number 0.19 (published 0.195 to 0.20), drag
+          coefficient 1.61 (about 20\% above published).
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.52\textwidth}
+      \centering
+      {\scriptsize
+      \begin{tabular}{@{}>{\centering\arraybackslash}p{0.485\linewidth}@{\hspace{0.03\linewidth}}
+                      >{\centering\arraybackslash}p{0.485\linewidth}@{}}
+        \includegraphics[width=\linewidth]{figure/ns_wake.png} &
+        \includegraphics[width=\linewidth]{figure/ns_gusts.png}\\[-0.05cm]
+        \hl{wake:} behind a fixed cylinder & \warn{gusts:} jets in an open stream\\[0.1cm]
+        \includegraphics[width=\linewidth]{figure/ns_flap.png} &
+        \includegraphics[width=\linewidth]{figure/ns_pairs.png}\\[-0.05cm]
+        \warn{flap:} the cylinder swings & \warn{pairs:} vortex pairs, still water\\
+      \end{tabular}}
+    \end{column}
+  \end{columns}
+  \vspace{0.75cm}
+\end{gmframe}
+
+% =====================================================================
+\begin{gmframe}[{Planner: uses the water force recorded in an earlier pass over the same episodes. Not a strict bound.}]
+  {Part 2: experimental design}
+  {Same observation, action, reward and training code; three things had to change}
+  \begin{columns}[t,onlytextwidth]
+    \begin{column}{0.49\textwidth}
+      \hl{What changed}\\[0.08cm]
+      {\footnotesize
+      \renewcommand{\arraystretch}{1.22}
+      \begin{tabular}{@{}>{\leavevmode\bfseries}p{1.5cm}>{\raggedright\arraybackslash}p{5.3cm}@{}}
+        \toprule
+        Difficulty & Thrust limit 1.1 against a mean drag of about 0.9. With the Part 1
+          limit, C0 held to 0.02 everywhere.\\
+        Failure & Leaving the 3-unit bound ends the episode with a cost. Without it no
+          policy held station in 330k steps.\\
+        Reference & Planning inside the solver is too costly. C4 becomes a planner that is
+          told the coming water force.\\
+        \bottomrule
+      \end{tabular}}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \hl{Protocol}\\[0.08cm]
+      {\footnotesize
+      \renewcommand{\arraystretch}{1.22}
+      \begin{tabular}{@{}>{\leavevmode\bfseries}p{1.5cm}>{\raggedright\arraybackslash}p{5.2cm}@{}}
+        \toprule
+        Levels & L1 wake; L2 wake with obstacle sizes outside the range; L3 gusts, flap, pairs\\
+        Prediction & GRU trained on one family, on wake + gusts, or on all four; 2{,}048 to
+          4{,}096 episodes per family; 3 seeds\\
+        Control & PPO, 1.6M steps on the wake only; 3 seeds; 128 test episodes per level\\
+        Compared & C0, planner, policy with its own LSTM, C2 on three frozen encoders\\
+        \bottomrule
+      \end{tabular}}
+    \end{column}
+  \end{columns}
+  \vfill
+  \keybox{Sensors, actions, networks and training code are those of Part 1, so a different
+    answer comes from the flow, not from the pipeline.}
+  \vspace{0.8cm}
+\end{gmframe}
+
+% =====================================================================
+\begin{gmframe}[{Relative force error 3 time units ahead, windows near the target, mean of 3 seeds. Bold: best in the row.}]
+  {Part 2: prediction across families}
+  {Here an unseen family costs accuracy, and one model can still cover all four}
+  \par\vspace{0.05cm}\centering
+  {\footnotesize
+  \renewcommand{\arraystretch}{1.12}
+  \begin{tabular}{@{}l>{\color{black!55}}c@{\hspace{0.5cm}}cccccc@{}}
+    \toprule
+    & \color{black}Force stays & \multicolumn{6}{c}{\textbf{Predictor trained on}}\\
+    \textbf{Test flow} & \color{black}the same & wake & wake + gusts & gusts & flap & pairs & all four\\
+    \midrule
+    wake, L1 & 1.19 & 0.20 & 0.17 & 0.38 & 0.32 & 0.52 & \textbf{0.16}\\
+    wake, L2 & 0.89 & 0.35 & 0.32 & 0.38 & 0.37 & 0.47 & \textbf{0.31}\\
+    gusts & 0.75 & 0.34 & 0.23 & 0.23 & 0.31 & 0.34 & \textbf{0.22}\\
+    flap & 1.24 & 0.35 & 0.33 & 0.33 & 0.30 & 0.44 & \textbf{0.26}\\
+    pairs & 1.08 & 0.75 & 0.55 & 0.55 & 0.82 & \textbf{0.52} & \textbf{0.52}\\
+    \bottomrule
+  \end{tabular}}
+  \par\vspace{0.12cm}\raggedright
+  {\footnotesize
+  \begin{itemize}
+    \tightlist
+    \item \hl{An unseen family costs.} Models that never saw a wake score 0.32 to 0.52 on it; the
+      one that did, 0.20. In Part 1 this gap was much smaller.
+    \item \hl{Transfer still beats not sensing.} Except on pairs, even the worst cross-family model
+      roughly halves the baseline error.
+    \item \hl{One model covers all four.} Trained on every family it matches or beats each specialist.
+  \end{itemize}}
+  \vspace{0.75cm}
+\end{gmframe}
+
+% =====================================================================
+\begin{gmframe}[{Policies trained on the wake only; 3 seeds, 2 for the all-four encoder.}]
+  {Part 2: control}
+  {Learned policies anticipate the flow, but the frozen pretrained encoder gives no advantage}
+  \vspace{-0.1cm}
+  \widefig{figure/ns_control.png}
+  \vspace{-0.05cm}
+  {\footnotesize
+  \begin{itemize}
+    \tightlist
+    \item \hl{Anticipation.} On the wake, learned policies halve the error of C0 and come close to
+      the planner.
+    \item \warn{No gain from pretraining.} A policy with its own memory is level or better
+      everywhere, and learns as fast.
+    \item \hl{Better prediction, same control.} The all-four encoder predicts best and controls no better.
+    \item \hl{Still water.} Policies trained in a stream lose to C0 on vortex pairs.
+  \end{itemize}}
+  \vspace{0.75cm}
+\end{gmframe}
+
+% =====================================================================
+\begin{gmframe}[{Validation: 32 fixed wake episodes every 164k steps. Dots: last saved point of each interrupted run.}]
+  {Part 2: in progress}
+  {A frozen encoder is one way to use prediction; two others inside a recurrent policy}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.5\textwidth}
+      {\footnotesize
+      \renewcommand{\arraystretch}{1.22}
+      \begin{tabular}{@{}>{\leavevmode\bfseries}p{1.45cm}>{\raggedright\arraybackslash}p{5.45cm}@{}}
+        \toprule
+        Fine-\newline tuning & The policy's LSTM starts from a pretrained LSTM predictor; PPO then
+          trains everything.\\
+        Auxiliary\newline loss & After each PPO update, the policy's LSTM is also trained to predict
+          the next 12 forces.\\
+        Both & Fine-tuning with the auxiliary loss.\\
+        \bottomrule
+      \end{tabular}}
+      \par\vspace{0.12cm}
+      {\footnotesize 3 seeds each, wake only, 1.5M steps planned.}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{figure/ns_partial.png}
+    \end{column}
+  \end{columns}
+  \vfill
+  \keybox{\warn{Partial.} A server outage stopped all nine runs between 0.33M and 0.82M
+    steps: no final scores, no cross-flow tests. Up to there none learns faster than the
+    model-free policy; fine-tuning is closest.}
+  \vspace{0.8cm}
+\end{gmframe}
+
+% =====================================================================
+\begin{gmframe}[{Limits: two dimensions, Reynolds number 200, rigid cylinder with an ideal thruster, no sensor noise, 3 seeds.}]
+  {Discussion: where next}
+  {The frozen encoder gave no advantage in Navier--Stokes; three routes remain}
+  \par\vspace{0.1cm}
+  {\footnotesize
+  \renewcommand{\arraystretch}{1.3}\setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}>{\leavevmode\bfseries\color{mqdeepteal}\raggedright\arraybackslash}p{2.6cm}
+                  >{\raggedright\arraybackslash}p{4.1cm}
+                  >{\raggedright\arraybackslash}p{4.2cm}
+                  >{\raggedright\arraybackslash}p{3.5cm}@{}}
+    \toprule
+    & \textbf{Idea} & \textbf{Where we stand} & \textbf{Cost and risk}\\
+    \midrule
+    1. Prediction inside the policy &
+      Fine-tuning, or force prediction as an auxiliary loss &
+      Stopped at 0.33M to 0.82M of 1.5M steps; no faster so far &
+      Cheap: rerun, then test the other flows\\
+    2. Longer history, more memory &
+      The policy reads the sensor history itself &
+      Done: our model-free LSTM, near the planner on the wake &
+      Little room left on 200-step episodes\\
+    3. Learned world model (Dreamer) &
+      Learn the dynamics, train the policy in imagination &
+      Not started &
+      Costly to build; imagined rollouts drift\\
+    \bottomrule
+  \end{tabular}}
+  \vfill
+  \keybox{\hl{Reading.} Route 2 is already our baseline: a recurrent policy learns what it needs
+    from the reward. \hl{Order.} Finish route 1 first. Route 3 targets the cost of the solver,
+    not the final error.}
+  \vspace{0.8cm}
+\end{gmframe}
+
+\end{document}

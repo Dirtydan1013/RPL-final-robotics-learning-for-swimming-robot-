@@ -1,0 +1,182 @@
+\documentclass[aspectratio=169]{beamer}
+
+\input{setting/userpackage}
+\input{setting/command}
+\input{setting/layouts}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usetikzlibrary{arrows.meta}
+
+% Lower note: grey, right-aligned in the bottom-right corner, no rule (replaces the template's
+% teal rule + dot so that content can use the space down to the note).
+\renewcommand{\footline}[1]{%
+  \ifblank{#1}{}{%
+    \begin{tikzpicture}[remember picture,overlay]
+      \node[anchor=south east,inner sep=0pt,align=right,font=\scriptsize,text=black!50,
+            text width={\paperwidth-1.0cm}]
+        at ($(current page.south east)+(-0.5cm,0.62cm)$) {#1};
+    \end{tikzpicture}%
+  }%
+}
+\newcommand{\keybox}[1]{%
+  \setbeamercolor{block body}{bg=mqteal!10,fg=black}%
+  \begin{beamercolorbox}[rounded=true,sep=0.35em,wd=\textwidth]{block body}\small #1\end{beamercolorbox}}
+\newcommand{\hl}[1]{\textbf{\textcolor{mqdeepteal}{#1}}}
+% status tags used in the resource table
+\newcommand{\tagbox}[2]{\tikz[baseline=(t.base)]\node[rounded corners=2pt,fill=#1,text=white,
+  inner xsep=3pt,inner ysep=1.5pt,font=\scriptsize\bfseries](t){#2};}
+\newcommand{\done}{\tagbox{mqteal}{done}}
+\newcommand{\defined}{\tagbox{mqdeepteal}{defined}}
+\newcommand{\ready}{\tagbox{mqdeepteal}{available}}
+\newcommand{\towrite}{\tagbox{mqmagenta}{to write}}
+\newcommand{\tocheck}{\tagbox{black!55}{to confirm}}
+\newcommand{\stretchgoal}{\tagbox{black!55}{stretch}}
+
+\title[RPL Final Project]{A Body-Centric Fluid--Structure Interaction Model that Transfers Across Flows}
+\author{[team names]}
+\date{\today}
+
+\begin{document}
+
+% =====================================================================
+\begin{gmframe}[{Point swimmers read the ambient flow directly (Jiao 2025); learned flow surrogates are flow-specific (Cao 2026).}]
+  {What we want to do}
+  {Control in unsteady flow using only what the robot can feel on its own body}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{itemize}
+        \setlength{\itemsep}{0.45em}
+        \item \hl{Setting.} An underwater robot in a wake. It senses only \textbf{surface
+          pressure}, its own \textbf{acceleration}, and its commands.
+        \item \hl{Difficulty.} Simulation is costly, and a model learned in one flow fails
+          in another.
+        \item \hl{Question.} Can a model of the robot's \textbf{own future force} stay accurate
+          in \textbf{unseen flows} and improve station keeping?
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{figure/sim_strip.png}\\[0.02cm]
+      {\scriptsize Simulator: cylinder with 8 pressure sensors.\\
+       Arrows: water force (black), own thrust (green).}
+    \end{column}
+  \end{columns}
+  \vfill
+  \keybox{\centering \hl{Hypothesis:}\ \ pressure $=$ part caused by the robot's own motion
+    (same in every flow) $+$ part caused by the flow.\ \ Separate them; learn only the second.}
+  \vspace{0.8cm}
+\end{gmframe}
+
+% =====================================================================
+\begin{gmframe}[{Stage~I needs no reward; its target is measurable on board: hydrodynamic force $=$ mass $\times$ acceleration $-$ thrust.}]
+  {Approach}
+  {Pretrain a body-centric force model, then learn control on top of it}
+  \par\vspace{0.1cm}\centering
+  \begin{tikzpicture}[
+      box/.style={draw=mqteal,fill=mqteal!10,rounded corners=2pt,align=center,font=\scriptsize,
+                  minimum height=0.85cm,inner xsep=5pt},
+      pol/.style={box,draw=mqmagenta,fill=mqmagenta!8},
+      arr/.style={-{Latex[length=2mm]},line width=0.8pt,color=mqdeepteal},
+      lab/.style={font=\scriptsize\bfseries,color=mqdeepteal}]
+    \node[box] (in)  at (0,0)    {history of\\pressure, IMU, actions};
+    \node[box] (self) at (3.7,0)  {remove the\\self-induced pressure};
+    \node[box] (enc) at (7.2,0)  {encoder (GRU)\\latent state $z_t$};
+    \node[box] (head) at (10.9,0) {predict future force\\for candidate actions};
+    \draw[arr] (in) -- (self);
+    \draw[arr] (self) -- (enc);
+    \draw[arr] (enc) -- (head);
+    \node[pol] (pi)  at (7.2,-1.35) {policy (PPO / SAC)};
+    \node[pol] (act) at (10.9,-1.35) {thrust and yaw};
+    \node[pol] (tgt) at (3.7,-1.35) {vector to target};
+    \draw[arr] (enc) -- node[right,font=\scriptsize,text=black]{frozen} (pi);
+    \draw[arr,color=mqmagenta] (tgt) -- (pi);
+    \draw[arr,color=mqmagenta] (pi) -- (act);
+    \node[lab,anchor=west] at (-1.75,0.72) {Stage I: pretraining on reward-free trajectories};
+    \node[lab,anchor=east,text=mqmagenta] at (2.35,-1.35) {Stage II: RL};
+  \end{tikzpicture}
+
+  \vfill
+  \begin{columns}[t,onlytextwidth]
+    \begin{column}{0.32\textwidth}\centering
+      \includegraphics[width=0.62\linewidth]{figure/flow_karman.png}\\[-0.02cm]
+      {\scriptsize \hl{Train:} vortex street}
+    \end{column}
+    \begin{column}{0.32\textwidth}\centering
+      \includegraphics[width=0.62\linewidth]{figure/flow_gas.png}\\[-0.02cm]
+      {\scriptsize \textbf{\textcolor{mqmagenta}{Test:}} random vortices in a stream}
+    \end{column}
+    \begin{column}{0.32\textwidth}\centering
+      \includegraphics[width=0.62\linewidth]{figure/flow_dipoles.png}\\[-0.02cm]
+      {\scriptsize \textbf{\textcolor{mqmagenta}{Test:}} self-propelled vortex pairs}
+    \end{column}
+  \end{columns}
+  \vspace{0.75cm}
+\end{gmframe}
+
+% =====================================================================
+\begin{gmframe}[{FreeFlow: Hu et al., NeurIPS 2025. We found no public benchmark with surface-pressure sensing in unsteady flow.}]
+  {Resources (1/2)}
+  {Simulator, benchmark, training code, compute}
+  \par\vspace{0.15cm}
+  {\footnotesize
+  \renewcommand{\arraystretch}{1.3}
+  \begin{tabular}{@{}>{\leavevmode\bfseries\color{mqdeepteal}}p{2.25cm}p{9.6cm}l@{}}
+    \toprule
+    \color{black}Stage & \textbf{What we use} & \textbf{Status}\\
+    \midrule
+    Simulator & Our own: free cylinder $+$ point vortices, two-way coupled, Gymnasium API.
+      12 physics checks pass; $\sim$2{,}400 steps/s on one CPU core & \done\\
+    Benchmark & None fits, so we define one: three flow families (implemented) and three
+      levels of unseen flow (same range / outside range / other family) & \defined\\
+    Pretraining & Small recurrent model in PyTorch; data from the simulator & \towrite\\
+    RL & Stable-Baselines3 (PPO, SAC); PPO already runs on our simulator & \ready\\
+    Higher fidelity & FreeFlow, GPU fluid--structure solver: policies see body state only,
+      hours per run; not yet built here & \stretchgoal\\
+    Compute & Simulation on CPU. Lab GPU node (A100 40\,GB, 2$\times$V100 32\,GB) for the
+      networks & \ready\\
+    \bottomrule
+  \end{tabular}}
+  \vfill\vspace{0.75cm}
+\end{gmframe}
+
+% =====================================================================
+\begin{gmframe}[{Limits: 2D inviscid flow, rigid cylinder that sheds no vortices. FreeFlow is the route to higher fidelity.}]
+  {Resources (2/2)}
+  {Evaluation metrics and comparisons}
+  \begin{columns}[t,onlytextwidth]
+    \begin{column}{0.5\textwidth}
+      \hl{Metrics}\\[0.1cm]
+      {\footnotesize
+      \renewcommand{\arraystretch}{1.3}
+      \begin{tabular}{@{}>{\bfseries}p{1.75cm}p{5.2cm}@{}}
+        \toprule
+        Prediction & error of predicted force and displacement vs.\ prediction horizon\\
+        Control & RMS position error, peak excursion, control effort\\
+        Transfer & drop of both from training flows to unseen flows; 5 seeds with
+          confidence intervals\\
+        \bottomrule
+      \end{tabular}}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \hl{Controllers compared}\\[0.1cm]
+      {\footnotesize
+      \renewcommand{\arraystretch}{1.3}
+      \begin{tabular}{@{}>{\bfseries}p{0.55cm}p{6.1cm}@{}}
+        \toprule
+        C0 & reactive: PD with a disturbance observer\\
+        C1 & RL from scratch on raw observations\\
+        C2 & RL on a pretrained black-box encoder\\
+        C3 & RL on the pretrained structured encoder\\
+        C4 & planner that sees the true flow (upper bound)\\
+        \bottomrule
+      \end{tabular}}
+    \end{column}
+  \end{columns}
+  \vfill
+  \keybox{\centering \hl{First step, done:} flow strength tuned until C0 fails and C4 succeeds.
+    C0 is swept away in 15 of 64 episodes; C4 in 0 of 16. Learned models compete inside that gap.}
+  \vspace{0.75cm}
+\end{gmframe}
+
+\end{document}

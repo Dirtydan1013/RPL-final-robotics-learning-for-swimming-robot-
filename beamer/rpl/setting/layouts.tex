@@ -1,0 +1,10 @@
+% Frame with the same upper/lower annotations as beamer/07_25.
+\newenvironment{gmframe}[3][]{%
+  \begin{frame}[t,environment=gmframe]{#2}%
+    \headline{#3}%
+    \footline{#1}%
+    \vspace{0.25cm}%
+    \small
+}{%
+  \end{frame}%
+}

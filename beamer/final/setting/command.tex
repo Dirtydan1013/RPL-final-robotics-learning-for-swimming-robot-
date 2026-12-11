@@ -1,0 +1,39 @@
+% Upper subtitle and rule.
+\newcommand{\headline}[1]{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \def\distFromTop{1.5cm}
+    \def\lineMargin{0.3cm}
+    \def\textShift{0.5cm}
+    \def\lineOffset{0.35cm}
+    \coordinate (SubBase) at
+      ($(current page.north west)+(\textShift,-\distFromTop)$);
+    \node[anchor=west,inner sep=0pt,font=\small\bfseries,color=mqdeepteal]
+      at (SubBase) {#1};
+    \draw[mqteal,line width=1pt]
+      ($(current page.north west)+(\lineMargin,-\distFromTop-\lineOffset)$) --
+      ($(current page.north east)+(-\lineMargin,-\distFromTop-\lineOffset)$);
+  \end{tikzpicture}%
+}
+
+% Lower reference and rule.
+\newcommand{\footline}[1]{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \def\distFromBottom{0.8cm}
+    \def\leftLineMargin{0.3cm}
+    \def\rightLineMargin{0.3cm}
+    \def\dotShift{0.5cm}
+    \def\dotSize{1.5pt}
+    \def\lineOffset{0.3cm}
+    \draw[mqteal,line width=1pt]
+      ($(current page.south west)+(\leftLineMargin,\distFromBottom+\lineOffset)$) --
+      ($(current page.south east)+(-\rightLineMargin,\distFromBottom+\lineOffset)$);
+    \ifblank{#1}{}{%
+      \coordinate (DotPos) at
+        ($(current page.south west)+(\dotShift,\distFromBottom)$);
+      \fill[mqteal] (DotPos) circle (\dotSize);
+      \node[anchor=west,inner sep=0pt,align=left,font=\scriptsize,
+            text width={\paperwidth-\dotShift-\rightLineMargin-0.2cm}]
+        at ($(DotPos)+(0.2cm,0)$) {#1};
+    }
+  \end{tikzpicture}%
+}
