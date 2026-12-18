@@ -1,19 +1,22 @@
-# Exact versions of the environment all results in runs/ were produced with (Python 3.12,
-# CUDA 12.6 build of PyTorch).  pyproject.toml gives only lower bounds; to rebuild this
+# Exact versions of the environment on the home machine (Python 3.12, CUDA 13.0 build of PyTorch,
+# RTX 5070 Ti).  All results in runs/ up to commit 82263e4 were produced with the CUDA 12.6 build
+# (torch==2.14.1+cu126 and the nvidia-*-cu12 12.6 packages; see that commit's version of this file).
+# Every non-CUDA package below is the same version as then; only torch's build tag and the
+# nvidia-* / cuda-* packages differ.  pyproject.toml gives only lower bounds; to rebuild this
 # environment:
 #   uv venv --python 3.12
-#   uv pip install -r requirements-lock.txt --extra-index-url https://download.pytorch.org/whl/cu126 --index-strategy unsafe-best-match
+#   uv pip install -r requirements-lock.txt --extra-index-url https://download.pytorch.org/whl/cu130 --index-strategy unsafe-best-match
 #   uv pip install -e . --no-deps
 # --index-strategy is needed: the PyTorch index also carries some of the other packages, in other
 # versions, and uv otherwise stops at the first index that knows a package.  If a download from
-# pypi.nvidia.com times out, repeat with UV_HTTP_TIMEOUT=600.  Checked on a second machine
-# (RTX 3090, driver 595): the result is identical to this list, and the CUDA 12.6 build runs there.
-# Only on a GPU or driver that this build does not support, change the +cu126 pins and the index.
+# pypi.nvidia.com times out, repeat with UV_HTTP_TIMEOUT=600.
+# The CUDA 13.0 build supports sm_75 to sm_120: it runs on RTX 50-series cards, which the CUDA 12.6
+# build does not, and it no longer runs on the V100 or GTX 1080 Ti (sm_50 to sm_70).
 cloudpickle==3.1.2
 contourpy==1.4.0
-cuda-bindings==12.9.10
-cuda-pathfinder==1.8.6
-cuda-toolkit==12.6.3
+cuda-bindings==13.5.1
+cuda-pathfinder==1.10.0
+cuda-toolkit==13.0.3.0
 cycler==0.12.1
 farama-notifications==0.0.6
 filelock==4.2.10
@@ -28,21 +31,21 @@ matplotlib==3.11.2
 mpmath==1.3.0
 networkx==3.7
 numpy==2.5.4
-nvidia-cublas-cu12==12.6.4.1
-nvidia-cuda-cupti-cu12==12.6.80
-nvidia-cuda-nvrtc-cu12==12.6.85
-nvidia-cuda-runtime-cu12==12.6.77
-nvidia-cudnn-cu12==9.10.2.21
-nvidia-cufft-cu12==11.3.0.4
-nvidia-cufile-cu12==1.11.1.6
-nvidia-curand-cu12==10.3.7.77
-nvidia-cusolver-cu12==11.7.1.2
-nvidia-cusparse-cu12==12.5.4.2
-nvidia-cusparselt-cu12==0.7.1
-nvidia-nccl-cu12==2.29.3
-nvidia-nvjitlink-cu12==12.9.86
-nvidia-nvshmem-cu12==3.4.5
-nvidia-nvtx-cu12==12.6.77
+nvidia-cublas==13.1.1.3
+nvidia-cuda-cupti==13.0.85
+nvidia-cuda-nvrtc==13.0.88
+nvidia-cuda-runtime==13.0.96
+nvidia-cudnn-cu13==9.24.0.43
+nvidia-cufft==12.0.0.61
+nvidia-cufile==1.15.1.6
+nvidia-curand==10.4.0.35
+nvidia-cusolver==12.0.4.66
+nvidia-cusparse==12.6.3.3
+nvidia-cusparselt-cu13==0.8.1
+nvidia-nccl-cu13==2.30.7
+nvidia-nvjitlink==13.5.79
+nvidia-nvshmem-cu13==3.4.5
+nvidia-nvtx==13.0.85
 packaging==26.3
 pillow==13.0.0
 pluggy==1.7.0
@@ -54,7 +57,7 @@ sb3-contrib==2.9.2
 setuptools==84.2.1
 stable-baselines3==2.9.2
 sympy==1.14.0
-torch==2.14.1+cu126
+torch==2.14.1+cu130
 triton==3.8.0
 typing-extensions==4.16.0
 tzdata==2026.6

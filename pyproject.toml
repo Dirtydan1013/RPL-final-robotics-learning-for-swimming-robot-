@@ -25,14 +25,14 @@ packages = ["fsi_sim"]
 testpaths = ["tests"]
 filterwarnings = ["ignore:.*Box observation space.*:UserWarning"]
 
-# PyTorch build: the default wheel targets a CUDA newer than the cluster's NVIDIA driver (570)
-# supports, and the CUDA 12.8 wheels no longer run on the older GPUs we have (V100, GTX 1080 Ti).
-# The CUDA 12.6 wheels work on all of them. With plain pip add
-#   --extra-index-url https://download.pytorch.org/whl/cu126
+# PyTorch build: the CUDA 13.0 wheels, for the RTX 5070 Ti of the home machine (it needs sm_120,
+# which the CUDA 12.6 wheels used on the cluster do not have).  They do not run on the older GPUs
+# (V100, GTX 1080 Ti); there, use the cu126 index instead.  With plain pip add
+#   --extra-index-url https://download.pytorch.org/whl/cu130
 [tool.uv.sources]
-torch = { index = "pytorch-cu126" }
+torch = { index = "pytorch-cu130" }
 
 [[tool.uv.index]]
-name = "pytorch-cu126"
-url = "https://download.pytorch.org/whl/cu126"
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
 explicit = true
