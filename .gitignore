@@ -16,6 +16,11 @@ runs/**/state.pt
 runs/**/policy.new.zip
 runs/**/state.new
 runs/ns/**/model.pt
+# world-model runs: weights, the data of the ranking test, and queue markers
+runs/ns/**/policy.pt
+runs/ns/**/*.model.pt
+runs/ns/world_model_offline/ranking_data.npz
+runs/ns/**/*_done
 runs/policy/**/policy.zip
 runs/policy/*.out
 runs/predictor/**/model.pt
