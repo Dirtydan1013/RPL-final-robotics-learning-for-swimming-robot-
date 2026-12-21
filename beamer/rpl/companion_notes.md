@@ -1,6 +1,6 @@
 # Companion Notes for the RPL Final Project Slides
 
-Updated November 13, 2026. Read alongside `main.pdf` in this folder.
+Updated December 21, 2026 (the viscous-flow section; the rest is as of November 13). Read alongside `main.pdf` in this folder.
 
 ## The project in one paragraph
 
@@ -218,40 +218,125 @@ Training the policy on all four families (1 seed each, same number of steps; `C1
 - **At the same number of steps, mixed training trades one family against another**: better on gusts, worse on the training wake and on the swinging cylinder, and still behind C0 on vortex pairs. In the point-vortex simulator it took three times the training to recover the specialists' level; we have not tried longer training here. One seed, so read it as a direction only.
 - **Frozen encoder and model-free are about level under mixed training too.**
 
-The prediction task inside the policy (`fsi_sim/aux.py`, runs `C1-ft`, `C1-aux`, `C1-ft-aux` in `runs/ns/policy`). Three variants of the model-free recurrent policy, 3 seeds each, trained on the wake: *fine-tuning* starts the policy's LSTM from a pretrained LSTM predictor (all four families) and PPO then trains everything; *auxiliary loss* starts from scratch and, after every PPO update, also trains the LSTM to predict the next 12 forces; *both* combines them. **All nine runs were cancelled on 8 December between 0.33 and 0.82 million of the planned 1.5 million steps, and none was scored on the test levels.** What exists is the validation error during training (position error on 32 fixed wake episodes; range over the seeds still running at that step, with their number in brackets):
+The prediction task inside the policy (`fsi_sim/aux.py`, runs `C1-ft`, `C1-aux`, `C1-ft-aux` in `runs/ns/policy`). Three variants of the model-free recurrent policy, 3 seeds each, trained on the wake: *fine-tuning* starts the policy's LSTM from a pretrained LSTM predictor (all four families) and PPO then trains everything; *auxiliary loss* starts from scratch and, after every PPO update, also trains the LSTM to predict the next 12 forces; *both* combines them. The first attempt was cancelled on 8 December between 0.33 and 0.82 million steps. All nine were run again from the start to 1.64 million steps and scored like the others (finished 20 December); the numbers below are from that second attempt.
 
-| Steps | Model-free (finished) | Fine-tuning | Auxiliary loss | Both |
+Validation error during training (position error on 32 fixed wake episodes; range over the 3 seeds):
+
+| Steps | Model-free | Fine-tuning | Auxiliary loss | Both |
 | --- | --- | --- | --- | --- |
-| 0.33M | 0.28 to 0.31 (3) | 0.30 to 0.41 (3) | 0.45 to 0.48 (3) | 0.53 to 0.65 (3) |
-| 0.49M | 0.13 to 0.15 (3) | 0.18 to 0.19 (2) | 0.33 to 0.37 (2) | 0.23 to 0.33 (3) |
-| 0.66M | 0.09 to 0.10 (3) | 0.12 to 0.14 (2) | 0.23 (1) | 0.17 (1) |
-| 0.82M | 0.07 to 0.09 (3) | 0.09 (1) | no run left | 0.13 (1) |
+| 0.33M | 0.278 to 0.306 | 0.329 to 0.499 | 0.359 to 0.413 | 0.496 to 0.515 |
+| 0.66M | 0.091 to 0.102 | 0.133 to 0.171 | 0.218 to 0.291 | 0.132 to 0.210 |
+| 0.98M | 0.079 to 0.082 | 0.099 to 0.122 | 0.154 to 0.232 | 0.086 to 0.128 |
+| 1.31M | 0.068 to 0.077 | 0.079 to 0.099 | 0.128 to 0.151 | 0.090 to 0.097 |
+| 1.64M | 0.065 to 0.069 | 0.072 to 0.080 | 0.125 to 0.150 | 0.072 to 0.093 |
 
-- **Up to where they stopped, none of the three learns faster than the model-free policy.** Fine-tuning is the closest, the auxiliary loss alone the slowest.
-- **Nothing can be said about the final error or about the other flow families.** The curves were still falling, and the later rows rest on one or two seeds. Whether the auxiliary task makes the policy carry over better to gusts, the swinging cylinder or vortex pairs is the question these runs were meant to answer, and it is open.
-- Why the auxiliary loss is slower early on is not known. One guess, not tested: the gradients of the prediction task disturb the LSTM while the policy is still learning to hold station at all.
-- To finish them: `scripts/train_policy.py --resume` continues from the saved `policy.zip` files (which are not in git). For these nine the reward normalisation and the auxiliary head were not saved, so a resumed curve has a seam; running them again from the start is cleaner. A run took 3 to 6 hours for 1.5 million steps depending on the card, so the nine cost roughly 40 GPU hours on the cluster they ran on (four on A100 and V100 cards, five on GTX 1080 Ti).
+Test levels (128 episodes per level, position error while holding, mean of 3 seeds):
+
+| Test flow | Model-free | Fine-tuning | Both | Auxiliary loss |
+| --- | --- | --- | --- | --- |
+| wake, L1 | 0.069 | 0.083 | 0.089 | 0.137 |
+| wake, L2 | 0.144 | 0.152 | 0.161 | 0.225 |
+| gusts | 0.177 | 0.182 | 0.211 | 0.208 |
+| flap | 0.100 | 0.118 | 0.142 | 0.220 |
+| pairs | 0.067 | 0.503 | 0.471 | 0.121 |
+
+(Swept away: fine-tuning 3.1% of the episodes on vortex pairs, both 1.0%, auxiliary loss 0.3% on wake L2; none otherwise.)
+
+- **None of the three improves on the model-free policy**, on any level and at any point in training. Fine-tuning is the closest. On the training wake its seeds (0.077 to 0.088) do not overlap with the model-free ones (0.068 to 0.071); on wake L2 and on gusts the ranges overlap.
+- **The auxiliary task does not make the policy carry over better.** This was the question the runs were meant to answer. On gusts and on the swinging cylinder all three are level with the model-free policy or behind it.
+- **Starting from the pretrained predictor breaks still water.** Both fine-tuned variants reach 0.47 to 0.50 on vortex pairs against 0.067, and are the only policies of this group that get swept away there. Why was not looked into.
+- Why the auxiliary loss is slower is not known. One guess, not tested: the gradients of the prediction task disturb the LSTM while the policy is still learning to hold station at all.
 - **The scores do not depend on the card or the CUDA build.** Re-scoring wake L1 (C0, the foresight planner with one and two passes, C1-recurrent seeds 0 to 2; 128 episodes) gives the same mean position error to six decimals on an A100 and an RTX 3090 with the CUDA 12.6 build of PyTorch 2.14.1 and on an RTX 5070 Ti with the CUDA 13.0 build (checked 2026-12-18; largest relative difference between the 3090 and the 5070 Ti 0.0005%). From here on the environment is the CUDA 13.0 build (`requirements-lock.txt`), which the 5070 Ti needs, so new runs can be compared with the ones above.
+
+A learned world model (`scripts/offline_world_model.py`, `scripts/train_wm_policy.py`; runs in `runs/ns/world_model_offline` and `runs/ns/wm_policy`). This is route 3 of the table further down, done in the manner of SuperMimic (arXiv 2610.28480) and of FSI-WM (arXiv 2611.39513), which carries that method to fluid-structure interaction, and not in the manner of Dreamer: the model is deterministic and the policy is improved by back-propagating through it.
+
+- *The model* is a network (3 layers of 512) that reads the last 8 states and actions and predicts the force of the water over the next control step and the change of the 8 pressures. Velocity and position of the body follow from the point-mass update, which is known. It is fitted on windows of 8 steps in which it consumes its own predictions.
+- *The loop* alternates three things: the policy (with noise) steps the solver; the model is fitted on everything collected so far; the policy is improved on 8 steps imagined by the model from states that were really visited, with a critic for what lies beyond.
+- *What the robot is given.* The model and the critic read the body's position and velocity from the simulator. They are used in training only. The deployed policy reads the same 15 numbers as the PPO policies.
+
+First an offline check, without the solver: fit the model on the recorded wake episodes of the pretraining data and predict ahead on the actions really taken (3 seeds).
+
+- On the wake the position error after 8 and 16 control steps is 0.051 and 0.175, against 0.383 and 1.014 for "the velocity stays the same". The body really moves 0.34 and 0.40 in that time, so the error is a seventh of the motion after 8 steps and nearly half of it after 16.
+- History and pressures both matter: without history 0.101 after 8 steps, without pressures 0.083.
+- In still water every learned variant is worse than "the velocity stays the same". The model had seen only the wake.
+- A policy trained only inside this frozen model, with no new solver steps (`WM-offline`), reaches a validation error of 0.09 to 0.12 at its best, but jumps between 0.09 and 0.42 from one check to the next and ends at 0.14 to 0.26. Recorded exploration data alone is not enough.
+
+Trained on the wake, 0.5 million solver steps, 3 seeds (position error while holding, 128 episodes per level). `WM` makes 32 model updates and 32 policy updates per 2,048 solver steps, `WM-x4` makes 128 of each.
+
+| Test flow | Model-free PPO, 1.64M steps | WM, 0.5M | WM-x4, 0.5M | Foresight planner |
+| --- | --- | --- | --- | --- |
+| wake, L1 | 0.069 | 0.119 | 0.059 | 0.061 |
+| wake, L2 | 0.144 | 0.151 | 0.120 | 0.126 |
+| gusts | 0.177 | 0.183 | 0.157 | 0.081 |
+| flap | 0.100 | 0.115 | 0.065 | 0.084 |
+| pairs | 0.067 | 0.165 | 0.207 | 0.008 |
+
+(Swept away: `WM-x4` 0.8% on gusts in each seed and 0.5% on vortex pairs; `WM` 0.3% and 0.8%; PPO none.)
+
+- **With enough updates per solver step the method passes PPO on the wake and on the swinging cylinder, on a third of the solver steps.** On wake L1, wake L2 and the swinging cylinder the seed ranges of `WM-x4` and PPO do not overlap (L1: 0.055 to 0.064 against 0.068 to 0.071). On gusts they overlap, and `WM-x4` loses one episode in 128 where PPO loses none.
+- **It gets there in about a quarter of the solver steps.** Validation error of `WM-x4` after 0.16, 0.33 and 0.49 million steps: 0.092 to 0.129, 0.071 to 0.076, 0.041 to 0.059. PPO is at 0.072 to 0.081 after 1.15 million. In wall-clock time the saving is smaller, roughly two to three times on the same card, because the updates cost more than the solver steps they replace (112 solver steps per second against 150 to 170 for the PPO runs on the RTX 5070 Ti).
+- **It is also level with the foresight planner on the wake**, which is told the coming force. The planner is not a strict upper bound (see above).
+- **The number of updates is what made the difference.** With 32 the method is no better than PPO on any level and its validation error rebounds in every seed. The model's training loss at the end is 0.017 with 128 updates against 0.061 with 32. Which of the two counts matters, the model's or the policy's, was not separated.
+- **It uses less thrust.** On the wake `WM-x4` is at the thrust limit 10% of the time, PPO 26%.
+- **Still water is worse than with PPO**, and worse than C0 (0.023), as for every policy trained in a stream.
+- The 128 was chosen after seeing seed 0 with 32 and with 128. Seeds 1 and 2 were run afterwards with the setting fixed and agree.
+
+Learning on at deployment (`WM-x4-adapt2-*`, `WM-x4-scratch-*`). Each wake-trained policy, with its model and critic, trains for another 0.1 million solver steps inside one of the three unseen flows and is then scored on new episodes of that flow. The control starts from nothing in the new flow for the same 0.1 million steps.
+
+| Flow | Before | After adapting | From nothing |
+| --- | --- | --- | --- |
+| flap | 0.065 | 0.067 | 0.189 |
+| gusts | 0.157 | 0.192 | 0.616 |
+| pairs | 0.207 | 0.111 | 0.182 |
+
+(Swept away after adapting: 0.5% on gusts, 1.0% on vortex pairs. From nothing: 13.5% on gusts, one seed 39.8%, and 1.3% on vortex pairs.)
+
+- **Adapting helps only where the policy was bad to begin with.** Still water improves from 0.207 to 0.111. The swinging cylinder does not change, and gusts get slightly worse. The seed ranges on vortex pairs are wide (0.062 to 0.163 after adapting, 0.065 to 0.259 from nothing) and overlap.
+- **Starting from the wake is better than starting from nothing** in all three flows at this length.
+- **Every curve gets worse over the first 10 thousand steps** before it recovers. A robot that adapts in the water would pass through that.
+- **The wake is partly forgotten.** Scored on wake L1 afterwards: 0.061 after the swinging cylinder, 0.137 after gusts, and after still water 0.50 with a quarter of the episodes swept away.
+- **Without a bound on the critic it does not work at all.** In the first attempt (`WM-x4-adapt-*`) 7 of 9 runs ended worse than they started: the critic's values ran to large positive numbers although no return can exceed zero, and the policy followed. `--value-bound` clamps the imagined values to the range a return can take; with it all nine runs are stable.
+
+Trained on all four families (`WM-x4-mix*`; `ns-train-all`, a quarter of the solver steps per family):
+
+| Test flow | WM-x4, 0.5M (3 seeds) | 1.5M (1 seed) | 1.5M, robust loss and bound (1 seed) | PPO, 1.64M (1 seed) | WM-x4 on the wake only, 0.5M |
+| --- | --- | --- | --- | --- | --- |
+| wake, L1 | 0.127 | 0.086 | 0.081 | 0.097 | 0.059 |
+| wake, L2 | 0.189 | 0.176 | 0.158 | 0.142 | 0.120 |
+| gusts | 0.217 | 0.180 | 0.189 | 0.152 | 0.157 |
+| flap | 0.140 | 0.116 | 0.112 | 0.117 | 0.065 |
+| pairs | 0.048 | 0.063 | 0.051 | 0.045 | 0.207 |
+
+(Swept away, in table order: 0.8% on gusts and 0.3% on vortex pairs; 0.8% and 0.8%; none and 1.6%; PPO none and 0.8%.)
+
+- **Still water is learned when it is trained on** (0.048 against 0.207), at a cost on the other four levels at the same number of steps.
+- **Most of that cost is the wake's smaller share of the data.** Three times the steps brings wake L1 from 0.127 to 0.086, outside the range of the three short seeds (0.119 to 0.131). It does not reach the wake-only policy, although the long run has seen about 0.37 million wake steps.
+- **At equal steps it is level with PPO, not ahead.** The two long runs win on wake L1, tie on the swinging cylinder and lose on wake L2, gusts and vortex pairs. One seed on each side. The advantage in solver steps seen on the wake alone did not show here.
+- **A robust model loss makes no difference at 0.5 million steps** (`WM-x4-mix-huber`: errors beyond one standard deviation count linearly). It was tried because in still water 97% of the model's loss is pressure it cannot predict. Two of its three seeds lie within or at the edge of the range of the plain runs. The third collapsed near 0.41 million steps with the runaway critic described above, the only such case in the seven mixed runs made without the bound.
+- One measurement behind the second point, made once on data from one policy and with a script that is not in the repository: the mixed model's velocity error after 8 steps on new wake data is 0.060 against 0.047 for the wake-only model, and in still water the model's pressure error on new data is more than twice that on the data it was fitted on, so it memorises the pressure pulses and does not predict them.
 
 What we conclude from the viscous simulator so far, and what we do not:
 
 - The prediction task works and its representation transfers across physically different families at a visible but moderate cost.
 - Using that representation as a frozen input to the policy does not help control here. The cleanest reading is that a recurrent policy learns what it needs from the reward alone, because the flow at this Reynolds number is regular enough.
-- This does not show that prediction is useless for control. We finished testing one way of using it. Two others (fine-tuning the policy's own memory from the pretrained predictor, and keeping the force prediction as an auxiliary task) were interrupted half-way, see above: so far they learn no faster, and their final error and their behaviour on other families are unknown.
+- Putting the prediction task inside the policy does not help either. Fine-tuning from the pretrained predictor and the auxiliary loss, alone or together, are level with the model-free policy or behind it on every level, and the fine-tuned ones fail in still water.
+- Prediction does help when the policy is trained through the predictor. A policy improved by back-propagating through a learned model of the body and its pressures reaches a lower error than PPO on the wake and on the swinging cylinder, on a third of the solver steps. So in this simulator the useful thing to pretrain or learn was a model the policy can be differentiated through, and not a representation handed to PPO.
+- That advantage is shown for one training family. Trained on all four families the method is level with PPO at equal steps (one seed), and a flow the model has not seen has to be learned in the water, with a dip at the start and with forgetting.
 - Possible reasons why the frozen encoder falls behind, none of them tested: it keeps what force prediction needs, which may not be what the controller needs; the policy on top has no memory of its own to make up for it; and it was trained on exploration data, not on the states a station-keeping policy visits.
-- Limits: two dimensions, Reynolds number 200, a cylinder with an ideal thruster, no sensor noise, 3 seeds, one training length. The reward differs from the point-vortex runs in one respect: leaving the bounds counts as a failure with a cost. Without it, no policy held station in the first 330 thousand steps, because a stream carries an idle robot out in about 15 steps.
+- Limits: two dimensions, Reynolds number 200, a cylinder with an ideal thruster, no sensor noise, 3 seeds, one training length for PPO. The reward differs from the point-vortex runs in one respect: leaving the bounds counts as a failure with a cost. Without it, no policy held station in the first 330 thousand steps, because a stream carries an idle robot out in about 15 steps.
 
-Where next. Three routes were discussed for using prediction beyond a frozen encoder:
+Where next. Three routes were discussed for using prediction beyond a frozen encoder. All three have now been tried:
 
 | Route | Idea | Where it stands | Cost and risk |
 | --- | --- | --- | --- |
-| 1. Prediction inside the policy | fine-tuning, or the force prediction as an auxiliary loss | interrupted, see above | cheap: run again, then score on the other families |
+| 1. Prediction inside the policy | fine-tuning, or the force prediction as an auxiliary loss | done, 3 seeds each: none improves on the model-free policy on any level | closed |
 | 2. Longer history, more memory | let the policy read the sensor history itself | done: this is the model-free recurrent policy, 0.069 against the planner's 0.061 on the wake | little room left; a transformer is unlikely to help on 200-step episodes, and the remaining gaps (gusts, wake outside the range) look like a matter of training data |
-| 3. Learned world model (Dreamer) | learn the dynamics, train the policy in imagined rollouts | not started | one to two weeks of work; imagined rollouts drift (our predictor's error is 0.2 to 0.5 after 3 time units) |
+| 3. Learned world model | learn the dynamics, improve the policy by back-propagating through imagined steps | done on the wake: lower error than PPO on the wake and the swinging cylinder with a third of the solver steps. On all four families: level with PPO | the critic can run away and needs a bound; still water, which the model has not seen, is handled worse than by PPO |
 
 - Route 2 is already our baseline, so it is not a separate experiment.
-- Route 3 is the only one that attacks the cost of the solver (about 300 environment steps per second on an A100). What it can buy is fewer solver steps, not a lower final error.
-- Order agreed: finish route 1 first. If it shows a real benefit in final error, learning speed or on other families, go on to route 3; if all three are level with model-free, report that before starting anything larger.
+- Route 3 was expected to buy fewer solver steps and not a lower final error. On the wake it gave both, at the lengths we ran: PPO was not trained beyond 1.64 million steps, where its validation error was still falling slowly (0.067 to 0.070 at 1.47 million, 0.065 to 0.069 at 1.64 million).
+- The order agreed was to finish route 1 first. Route 3 was started while those runs were still going, and route 1 then showed no benefit.
+- Open on route 3, in the order we would take them: which of the two update counts carries the gain (the model's or the policy's); whether PPO given the same number of gradient steps per solver step closes the gap; more seeds for the long mixed runs; sensor noise, which the model's pressure input has never had to cope with.
 
 Things to be honest about if asked:
 

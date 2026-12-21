@@ -409,7 +409,7 @@
 
 % =====================================================================
 \begin{gmframe}[{Validation: 32 fixed wake episodes every 164k steps. Dots: last saved point of each interrupted run.}]
-  {Part 2: in progress}
+  {Part 2: prediction inside the policy}
   {A frozen encoder is one way to use prediction; two others inside a recurrent policy}
   \begin{columns}[c,onlytextwidth]
     \begin{column}{0.5\textwidth}
@@ -433,16 +433,16 @@
     \end{column}
   \end{columns}
   \vfill
-  \keybox{\warn{Partial.} A server outage stopped all nine runs between 0.33M and 0.82M
-    steps: no final scores, no cross-flow tests. Up to there none learns faster than the
-    model-free policy; fine-tuning is closest.}
+  \keybox{\hl{Result.} Run again to the full 1.64M steps and scored on all five levels:
+    none of the three beats the model-free policy anywhere, and both fine-tuned variants
+    fail in still water. The figure shows the first, interrupted attempt.}
   \vspace{0.8cm}
 \end{gmframe}
 
 % =====================================================================
 \begin{gmframe}[{Limits: two dimensions, Reynolds number 200, rigid cylinder with an ideal thruster, no sensor noise, 3 seeds.}]
   {Discussion: where next}
-  {The frozen encoder gave no advantage in Navier--Stokes; three routes remain}
+  {The frozen encoder gave no advantage in Navier--Stokes; of three other routes, one paid off}
   \par\vspace{0.1cm}
   {\footnotesize
   \renewcommand{\arraystretch}{1.3}\setlength{\tabcolsep}{4pt}
@@ -455,22 +455,22 @@
     \midrule
     1. Prediction inside the policy &
       Fine-tuning, or force prediction as an auxiliary loss &
-      Stopped at 0.33M to 0.82M of 1.5M steps; no faster so far &
-      Cheap: rerun, then test the other flows\\
+      Done, 3 seeds each: none beats the model-free policy on any level &
+      Closed; the fine-tuned ones fail in still water\\
     2. Longer history, more memory &
       The policy reads the sensor history itself &
       Done: our model-free LSTM, near the planner on the wake &
       Little room left on 200-step episodes\\
-    3. Learned world model (Dreamer) &
-      Learn the dynamics, train the policy in imagination &
-      Not started &
-      Costly to build; imagined rollouts drift\\
+    3. Learned world model &
+      Learn the dynamics, back-propagate through imagined steps &
+      Wake: below PPO's error on a third of the solver steps. All four flows: level with PPO &
+      The critic needs a bound; unseen still water is worse than PPO\\
     \bottomrule
   \end{tabular}}
   \vfill
-  \keybox{\hl{Reading.} Route 2 is already our baseline: a recurrent policy learns what it needs
-    from the reward. \hl{Order.} Finish route 1 first. Route 3 targets the cost of the solver,
-    not the final error.}
+  \keybox{\hl{Reading.} Prediction handed to PPO did not help, as an encoder or inside the
+    policy. Training the policy through a learned model did, for policies trained on the wake.
+    \hl{Open.} Mixed-flow training is only level with PPO, on one seed.}
   \vspace{0.8cm}
 \end{gmframe}
 

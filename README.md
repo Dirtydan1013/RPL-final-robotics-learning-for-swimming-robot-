@@ -43,7 +43,13 @@ families covers them, at about three times the training.
 
 A second simulator solves the Navier-Stokes equations (viscous flow, physically different flow
 families). There the prediction model still transfers across families, at a visible cost, but a policy
-on the frozen pretrained encoder is no better than a recurrent policy trained from scratch. Fine-tuning
-and an auxiliary prediction loss were started (`C1-ft`, `C1-aux`, `C1-ft-aux` in `runs/ns/policy`) and
-cut off between 0.33 and 0.82 million of 1.5 million steps: up to there none learns faster than the
-model-free policy, and they have not been scored on the test levels. They need to be run again.
+on the frozen pretrained encoder is no better than a recurrent policy trained from scratch. Neither is
+one that fine-tunes from the pretrained predictor or carries the prediction as an auxiliary loss
+(`C1-ft`, `C1-aux`, `C1-ft-aux` in `runs/ns/policy`, 3 seeds each, run to the end and scored).
+
+What does help there is training the policy through a learned model of the body and its pressures
+(`scripts/train_wm_policy.py`, runs in `runs/ns/wm_policy`), in the manner of SuperMimic and FSI-WM.
+Trained on the wake it reaches a lower error than PPO on the wake and on the swinging cylinder with a
+third of the solver steps (3 seeds). Trained on all four families it is level with PPO at equal steps
+(1 seed), and in a flow it has not seen it has to go on learning in the water. Numbers and limits are
+in the "Viscous flow" section of the companion notes.
