@@ -15,5 +15,7 @@
  "aux_epochs": 2,
  "eval_every": 10,
  "threads": 2,
- "out": "runs/ns/policy"
+ "out": "runs/ns/policy",
+ "resume": false,
+ "overwrite": true
 }
