@@ -242,7 +242,7 @@ Test levels (128 episodes per level, position error while holding, mean of 3 see
 
 (Swept away: fine-tuning 3.1% of the episodes on vortex pairs, both 1.0%, auxiliary loss 0.3% on wake L2; none otherwise.)
 
-- **None of the three improves on the model-free policy**, on any level and at any point in training. Fine-tuning is the closest. On the training wake its seeds (0.077 to 0.088) do not overlap with the model-free ones (0.068 to 0.071); on wake L2 and on gusts the ranges overlap.
+- **None of the three improves on the model-free policy**, on any test level, and from 0.33 million steps on the model-free seeds have the lowest validation error at every check (at the first check, where no policy holds station yet, one fine-tuning seed is ahead). Fine-tuning is the closest. On the training wake its seeds (0.077 to 0.088) do not overlap with the model-free ones (0.068 to 0.071); on wake L2 and on gusts the ranges overlap.
 - **The auxiliary task does not make the policy carry over better.** This was the question the runs were meant to answer. On gusts and on the swinging cylinder all three are level with the model-free policy or behind it.
 - **Starting from the pretrained predictor breaks still water.** Both fine-tuned variants reach 0.47 to 0.50 on vortex pairs against 0.067, and are the only policies of this group that get swept away there. Why was not looked into.
 - Why the auxiliary loss is slower is not known. One guess, not tested: the gradients of the prediction task disturb the LSTM while the policy is still learning to hold station at all.

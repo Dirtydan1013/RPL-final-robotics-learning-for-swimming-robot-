@@ -5,8 +5,9 @@
 pv_prediction.png   point-vortex: force error against look-ahead time, four test levels
 pv_control.png      point-vortex: share of episodes swept away, every controller
 ns_control.png      viscous flow: position error while holding, every controller
-ns_partial.png      viscous flow: validation curves of the unfinished fine-tuning and
-                    auxiliary-loss runs next to the finished model-free runs
+ns_partial.png      viscous flow: validation curves of the fine-tuning and auxiliary-loss
+                    runs next to the model-free runs (the file keeps the name it had when
+                    those runs were unfinished)
 """
 import glob
 import json
@@ -166,10 +167,10 @@ def ns_control():
            "ns_control.png", left=0.235, height=1.6, hollow=("foresight",))
 
 
-# ------------------------------------------------------------------ viscous flow: unfinished runs
+# ------------------------------------------------------------------ viscous flow: prediction inside the policy
 def ns_partial():
     runs = os.path.join(ROOT, "runs", "ns", "policy")
-    kinds = [("C1-recurrent", "model-free (finished)", INK_2, 0.9), ("C1-ft", "fine-tuning", BLUE, 1.3),
+    kinds = [("C1-recurrent", "model-free", INK_2, 0.9), ("C1-ft", "fine-tuning", BLUE, 1.3),
              ("C1-aux", "auxiliary loss", ORANGE, 1.3), ("C1-ft-aux", "both", GREEN, 1.3)]
     fig, ax = plt.subplots(figsize=(3.05, 1.85), facecolor=SURFACE)
     style(ax)
@@ -179,8 +180,6 @@ def ns_partial():
             a = np.loadtxt(f, delimiter=",", skiprows=1, ndmin=2)
             ax.plot(a[:, 0] / 1e6, a[:, 3], color=color, lw=lw, solid_capstyle="round", zorder=3 if lw > 1 else 2,
                     label=label if i == 0 else None)
-            if name != "C1-recurrent":                           # where the run was cut off
-                ax.plot(a[-1:, 0] / 1e6, a[-1:, 3], "o", ms=3.4, mfc=color, mec=SURFACE, mew=0.6, zorder=4)
     ax.set_yscale("log")
     ax.set_ylim(0.055, 2.6)
     ax.set_yticks([0.1, 0.2, 0.5, 1.0, 2.0])
@@ -189,9 +188,6 @@ def ns_partial():
     ax.set_xlim(0, 1.68)
     ax.set_xlabel("environment steps (millions)", fontsize=FS, color=INK_2, labelpad=1.5)
     ax.set_ylabel("validation position error, wake L1", fontsize=FS, color=INK_2, labelpad=2)
-    ax.axvline(1.5, color=AXIS, lw=0.6, ls=(0, (3, 2)))
-    ax.annotate("planned end\nof the new runs", (1.5, 2.3), xytext=(-3, 0), textcoords="offset points", ha="right",
-                va="top", fontsize=FS - 1, color=MUTED, linespacing=1.0)
     leg = ax.legend(loc="upper left", bbox_to_anchor=(0.36, 0.84), frameon=False, fontsize=FS, handlelength=1.8,
                     labelspacing=0.3, borderaxespad=0)
     for txt in leg.get_texts():

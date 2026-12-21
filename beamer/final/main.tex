@@ -408,7 +408,7 @@
 \end{gmframe}
 
 % =====================================================================
-\begin{gmframe}[{Validation: 32 fixed wake episodes every 164k steps. Dots: last saved point of each interrupted run.}]
+\begin{gmframe}[{Validation: 32 fixed wake episodes every 164k steps. Test: 128 episodes per level, 3 seeds.}]
   {Part 2: prediction inside the policy}
   {A frozen encoder is one way to use prediction; two others inside a recurrent policy}
   \begin{columns}[c,onlytextwidth]
@@ -425,7 +425,7 @@
         \bottomrule
       \end{tabular}}
       \par\vspace{0.12cm}
-      {\footnotesize 3 seeds each, wake only, 1.5M steps planned.}
+      {\footnotesize 3 seeds each, wake only, 1.64M steps.}
     \end{column}
     \begin{column}{0.46\textwidth}
       \centering
@@ -433,9 +433,9 @@
     \end{column}
   \end{columns}
   \vfill
-  \keybox{\hl{Result.} Run again to the full 1.64M steps and scored on all five levels:
-    none of the three beats the model-free policy anywhere, and both fine-tuned variants
-    fail in still water. The figure shows the first, interrupted attempt.}
+  \keybox{\hl{Result.} None of the three beats the model-free policy on any of the five
+    test levels (wake L1: 0.083, 0.137, 0.089 against 0.069), and none learns faster. Both
+    fine-tuned variants fail in still water (0.50 and 0.47 against 0.067).}
   \vspace{0.8cm}
 \end{gmframe}
 
@@ -455,21 +455,21 @@
     \midrule
     1. Prediction inside the policy &
       Fine-tuning, or force prediction as an auxiliary loss &
-      Done, 3 seeds each: none beats the model-free policy on any level &
-      Closed; the fine-tuned ones fail in still water\\
+      Done: none of the three beats the model-free policy &
+      Closed; fine-tuning fails in still water\\
     2. Longer history, more memory &
       The policy reads the sensor history itself &
       Done: our model-free LSTM, near the planner on the wake &
       Little room left on 200-step episodes\\
     3. Learned world model &
-      Learn the dynamics, back-propagate through imagined steps &
-      Wake: below PPO's error on a third of the solver steps. All four flows: level with PPO &
-      The critic needs a bound; unseen still water is worse than PPO\\
+      Train the policy by back-propagating through a learned model &
+      Wake: beats PPO on a third of the steps. Mixed: level &
+      Critic needs a bound; poor in unseen still water\\
     \bottomrule
   \end{tabular}}
   \vfill
   \keybox{\hl{Reading.} Prediction handed to PPO did not help, as an encoder or inside the
-    policy. Training the policy through a learned model did, for policies trained on the wake.
+    policy. Training the policy through a learned model did, when trained on the wake.
     \hl{Open.} Mixed-flow training is only level with PPO, on one seed.}
   \vspace{0.8cm}
 \end{gmframe}
