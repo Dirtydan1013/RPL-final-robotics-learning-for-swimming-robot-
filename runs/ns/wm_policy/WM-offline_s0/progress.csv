@@ -1,0 +1,6 @@
+steps,seconds,train_return,val_rms,val_lost,wm_loss,imagined_return,critic_loss,imagined_lost
+0,2847,nan,0.2496,0.000,nan,-3.771,0.00724,0.002
+0,5696,nan,0.1365,0.000,nan,-11.968,0.00265,0.002
+0,8818,nan,0.0886,0.000,nan,-10.627,0.00237,0.001
+0,11831,nan,0.1016,0.000,nan,-11.022,0.00273,0.002
+0,14753,nan,0.1357,0.000,nan,-7.215,0.00169,0.002
